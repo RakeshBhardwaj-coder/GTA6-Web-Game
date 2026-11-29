@@ -25,12 +25,21 @@ export interface CrazyGamesAdModule {
   hasAdblock?: () => Promise<boolean>;
 }
 
+export interface CrazyGamesUserModule {
+  getUserToken?: () => Promise<string>;
+  showAuthPrompt?: () => Promise<{ token?: string; user?: { username?: string; profilePicture?: string; userId?: string } }>;
+  showAccountLinkPrompt?: () => Promise<void>;
+  getToken?: () => Promise<string>;
+  getUser?: () => { username?: string; profilePicture?: string; userId?: string } | null;
+}
+
 export interface CrazyGamesSDKInstance {
   init: () => Promise<void>;
   environment?: 'crazygames' | 'local' | 'disabled';
   data: CrazyGamesDataModule;
   game: CrazyGamesGameModule;
   ad: CrazyGamesAdModule;
+  user?: CrazyGamesUserModule;
 }
 
 declare global {
@@ -230,6 +239,47 @@ export function notifyHappytime(): void {
   }
 }
 
+export async function getCrazyGamesUserToken(): Promise<string | null> {
+  const sdk = typeof window !== 'undefined' ? window.CrazyGames?.SDK : undefined;
+  if (!sdkReady || !sdk || !sdk.user) return null;
+  try {
+    if (typeof sdk.user.getUserToken === 'function') {
+      return await sdk.user.getUserToken();
+    }
+    if (typeof sdk.user.getToken === 'function') {
+      return await sdk.user.getToken();
+    }
+  } catch (err) {
+    console.warn('Failed to retrieve CrazyGames user token:', err);
+  }
+  return null;
+}
+
+export async function promptCrazyGamesAuth(): Promise<{ token?: string; user?: { username?: string; profilePicture?: string; userId?: string } } | null> {
+  const sdk = typeof window !== 'undefined' ? window.CrazyGames?.SDK : undefined;
+  if (!sdkReady || !sdk || !sdk.user || typeof sdk.user.showAuthPrompt !== 'function') {
+    return null;
+  }
+  try {
+    return await sdk.user.showAuthPrompt();
+  } catch (err) {
+    console.warn('CrazyGames auth prompt error:', err);
+    return null;
+  }
+}
+
+export async function promptCrazyGamesAccountLink(): Promise<void> {
+  const sdk = typeof window !== 'undefined' ? window.CrazyGames?.SDK : undefined;
+  if (!sdkReady || !sdk || !sdk.user || typeof sdk.user.showAccountLinkPrompt !== 'function') {
+    return;
+  }
+  try {
+    await sdk.user.showAccountLinkPrompt();
+  } catch (err) {
+    console.warn('CrazyGames account link prompt error:', err);
+  }
+}
+
 export async function requestMidgameAd(
   onAdStarted: () => void,
   onAdFinished: () => void
@@ -319,15 +369,11 @@ export async function requestRewardedAd(
     !sdk.ad ||
     typeof sdk.ad.requestAd !== 'function'
   ) {
-    // SDK unavailable, adblock active, or disabled on external domain: safely grant reward directly
+    // SDK unavailable, adblock active, or disabled on external domain:
+    // Per CrazyGames policy, allow player to play/continue normally without forcing or falsely granting rewards
     try {
       onAdStarted?.();
     } catch {}
-    try {
-      onReward();
-    } catch (e) {
-      console.error('Reward callback error:', e);
-    }
     try {
       onAdFinished();
     } catch (e) {
@@ -360,8 +406,7 @@ export async function requestRewardedAd(
   };
 
   const timer = setTimeout(() => {
-    console.warn('CrazyGames rewarded ad timed out; proceeding with reward fallback');
-    safeReward();
+    console.warn('CrazyGames rewarded ad timed out.');
     safeFinish();
   }, 22000);
 
@@ -379,16 +424,14 @@ export async function requestRewardedAd(
       },
       adError: (error, errorData) => {
         clearTimeout(timer);
-        console.warn('CrazyGames rewarded ad error/unfilled:', error, errorData);
-        // Fallback: grant reward anyway so user is never blocked
-        safeReward();
+        console.warn('CrazyGames rewarded ad error/unfilled/adblocked:', error, errorData);
+        // Per CrazyGames policy: on adError, do NOT reward player, but let game continue normally without blocking
         safeFinish();
       },
     });
   } catch (err) {
     clearTimeout(timer);
     console.warn('Exception during CrazyGames rewarded ad request:', err);
-    safeReward();
     safeFinish();
   }
 }

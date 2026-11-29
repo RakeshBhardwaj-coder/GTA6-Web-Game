@@ -1,288 +1,325 @@
-import React from 'react';
-import { Volume2, VolumeX, Play, Trophy, Crown, Gift } from 'lucide-react';
-import { CAR_LIST } from '../game/cars';
-import { LeaderboardEntry } from '../game/leaderboard';
+import React, { useRef } from 'react';
+import {
+  Volume2,
+  VolumeX,
+  ArrowLeft,
+  ArrowRight,
+  MoveHorizontal,
+  Zap,
+  Coins,
+  Palette,
+  Crown,
+  Lock,
+  Car,
+} from 'lucide-react';
+import { CAR_LIST, CAR_SKINS, CARS } from '../game/cars';
+import { GarageState } from '../game/garage';
 import { CarId, ChallengeInfo } from '../game/types';
-import { CarIllustration } from './CarIllustration';
 
 interface TitleScreenProps {
-  selectedCar: CarId;
+  garage: GarageState;
   onSelectCar: (id: CarId) => void;
-  bestScore: number;
+  onOpenGarage: (tab: 'cars' | 'skins') => void;
+  onOpenLeaderboard: () => void;
   challenge: ChallengeInfo | null;
   onClearChallenge: () => void;
   onStart: () => void;
-  onOpenLeaderboard: () => void;
-  onWatchBonusAd: () => void;
-  bonusCoinsEarned: number;
-  topEntries: LeaderboardEntry[];
-  leaderboardLoading: boolean;
-  onChallengeEntry: (entry: LeaderboardEntry) => void;
+  isTouchDevice: boolean;
   muted: boolean;
   onToggleMute: () => void;
 }
 
-const KEY_ART_URL = './src/assets/images/leonida_title_keyart_1795516402210.jpg';
-
 export const TitleScreen: React.FC<TitleScreenProps> = ({
-  selectedCar,
+  garage,
   onSelectCar,
+  onOpenGarage,
+  onOpenLeaderboard,
   challenge,
   onClearChallenge,
   onStart,
-  onOpenLeaderboard,
-  onWatchBonusAd,
-  bonusCoinsEarned,
-  topEntries,
-  leaderboardLoading,
-  onChallengeEntry,
+  isTouchDevice,
   muted,
   onToggleMute,
 }) => {
-  const topThree = topEntries.slice(0, 3);
+  const gestureRef = useRef<{
+    pointerId: number | null;
+    startX: number;
+    startY: number;
+    started: boolean;
+  }>({
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    started: false,
+  });
+
+  const triggerStart = () => {
+    if (gestureRef.current.started) return;
+    gestureRef.current.started = true;
+    gestureRef.current.pointerId = null;
+    onStart();
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    gestureRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      started: false,
+    };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const g = gestureRef.current;
+    if (g.started || g.pointerId !== e.pointerId) return;
+    const dx = e.clientX - g.startX;
+    const dy = e.clientY - g.startY;
+    if (dx * dx + dy * dy >= 16 * 16) {
+      triggerStart();
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const g = gestureRef.current;
+    if (g.started || g.pointerId !== e.pointerId) return;
+    triggerStart();
+  };
+
+  const activeCar = CARS[garage.selectedCar] ?? CARS.cheetah;
+  const activeSkin = CAR_SKINS[garage.selectedSkin] ?? CAR_SKINS.factory;
+  const activeColor =
+    activeSkin.id === 'factory' ? activeCar.bodyColor : activeSkin.bodyColor;
 
   return (
-    <div className="relative w-full h-full overflow-hidden bg-[#0B0D14] text-slate-100 select-none">
-      {/* Illustrated Key-Art Backdrop with CSS fallback */}
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label="Tap or swipe anywhere to start Super Car Racing"
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          triggerStart();
+        }
+      }}
+      className="fixed inset-0 z-20 flex flex-col items-center justify-between px-4 pt-5 pb-12 sm:pt-7 sm:pb-16 select-none cursor-pointer touch-none"
+    >
+      {/* Subtle Top Gradient Scrim so title stays crisp over live gameplay background */}
       <div
-        className="absolute inset-0 bg-gradient-to-br from-[#2B1228] via-[#1B172B] to-[#0B0D14]"
+        className="pointer-events-none fixed inset-x-0 top-0 h-52 bg-gradient-to-b from-[#0B0D14]/80 via-[#0B0D14]/35 to-transparent"
         aria-hidden="true"
       />
-      <img
-        src={KEY_ART_URL}
-        alt="Sunset sports car speeding down Ocean Drive in Leonida"
-        referrerPolicy="no-referrer"
-        className="absolute inset-0 w-full h-full object-cover object-center"
-        onError={(e) => {
-          e.currentTarget.style.display = 'none';
-        }}
-      />
 
-      {/* Balanced radial/vertical scrim for centered typography */}
-      <div
-        className="absolute inset-0 bg-gradient-to-b from-[#0B0D14]/80 via-[#0B0D14]/72 to-[#0B0D14]/92"
-        aria-hidden="true"
-      />
-
-      {/* Audio Mute Button (top-right corner) */}
+      {/* Audio Mute Button (top-right) */}
       <button
         type="button"
-        onClick={onToggleMute}
+        onPointerDown={(e) => e.stopPropagation()}
+        onPointerUp={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggleMute();
+        }}
         aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-        className="absolute top-4 right-5 sm:top-5 sm:right-6 z-20 flex items-center justify-center w-11 h-11 rounded-lg bg-[#0B0D14]/80 border border-white/15 text-slate-200 hover:text-white hover:border-white/30 transition-colors cursor-pointer"
+        className="fixed top-4 right-4 sm:top-5 sm:right-6 z-30 flex items-center justify-center w-10 h-10 rounded-xl bg-[#0B0D14]/55 backdrop-blur-[3px] border border-white/15 text-slate-200 hover:text-white hover:border-white/30 transition-colors cursor-pointer"
       >
         {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
       </button>
 
-      {/* Full-Width Scroll Wrapper (keeps scrollbar attached to far-right edge) */}
-      <div className="relative z-10 h-full w-full overflow-y-auto touch-pan-y">
-        {/* Centered Content Container */}
-        <div className="min-h-full w-full max-w-2xl mx-auto px-5 sm:px-8 py-5 sm:py-7 flex flex-col items-center justify-between text-center">
-          <div className="w-full my-auto flex flex-col items-center space-y-5">
-          {/* Bespoke Centered SVG Title Lockup */}
-          <div className="w-full flex flex-col items-center">
-            <svg
-              viewBox="0 0 540 112"
-              className="w-full max-w-[430px] h-auto mx-auto drop-shadow-[0_6px_24px_rgba(0,0,0,0.7)]"
-              role="img"
-              aria-label="GTA6 Web Game by Rakesh Bhardwaj"
-            >
-              <defs>
-                <linearGradient id="leonidaGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#FFF7ED" />
-                  <stop offset="52%" stopColor="#FFB347" />
-                  <stop offset="100%" stopColor="#FF5E7E" />
-                </linearGradient>
-              </defs>
-              {/* Centered sunset speed bars */}
-              <rect x="82" y="96" width="170" height="4" rx="2" fill="#FF5E7E" />
-              <rect x="262" y="96" width="110" height="4" rx="2" fill="#FFB347" />
-              <rect x="382" y="96" width="76" height="4" rx="2" fill="#2DD4BF" />
-              <text
-                x="270"
-                y="80"
-                textAnchor="middle"
-                fill="url(#leonidaGrad)"
-                fontFamily="'Barlow Condensed', sans-serif"
-                fontWeight="800"
-                fontStyle="italic"
-                fontSize="74"
-                letterSpacing="1"
-              >
-                GTA6 WEB GAME
-              </text>
-            </svg>
+      {/* Top Game Title Lockup + Front Panel Garage / Collection / Skins / Leaderboard */}
+      <div className="relative z-10 flex flex-col items-center text-center pt-1 sm:pt-0 max-w-full">
+        <h1 className="font-display italic font-extrabold text-4xl sm:text-6xl leading-none tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-[#FFF7ED] via-[#FFB347] to-[#FF5E7E] drop-shadow-[0_4px_18px_rgba(0,0,0,0.85)] px-10 sm:px-0">
+          SUPER CAR RACING
+        </h1>
+
+        {/* 3-tone sunset speed accent bar */}
+        <div className="mt-2 flex items-center justify-center gap-1.5" aria-hidden="true">
+          <span className="w-16 sm:w-24 h-1 rounded-full bg-[#FF5E7E]" />
+          <span className="w-10 sm:w-14 h-1 rounded-full bg-[#FFB347]" />
+          <span className="w-6 sm:w-10 h-1 rounded-full bg-[#2DD4BF]" />
+        </div>
+
+        {/* Front Panel Collection Bank + Garage & Leaderboard Actions */}
+        <div
+          className="mt-3 flex flex-wrap items-center justify-center gap-2 max-w-full"
+          onPointerDown={(e) => e.stopPropagation()}
+          onPointerUp={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0B0D14]/65 backdrop-blur-[3px] border border-[#34D399]/40 text-xs sm:text-sm font-display font-extrabold text-[#34D399] tabular-nums"
+            title="Collected Money Bank"
+          >
+            <Coins className="w-3.5 h-3.5 shrink-0" />
+            <span>${garage.walletMoney.toLocaleString()}</span>
           </div>
 
-          {/* Incoming Friend Challenge Notice */}
-          {challenge && (
-            <div className="w-full max-w-md mx-auto flex flex-col items-center gap-1 px-4 py-2.5 rounded-lg bg-[#161B2B]/90 border border-[#FFB347]/45 text-center">
-              <p className="text-xs font-semibold text-[#FFB347]">
-                Rival Challenge
-              </p>
-              <p className="text-sm font-semibold text-white tabular-nums">
-                {challenge.targetScore
-                  ? `Target to beat: $${challenge.targetScore.toLocaleString()}`
-                  : 'Match this exact traffic & road run'}
-              </p>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenGarage('cars');
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0B0D14]/65 hover:bg-[#131826] backdrop-blur-[3px] border border-[#FF5E7E]/45 text-xs sm:text-sm font-display font-bold text-white transition-colors cursor-pointer"
+          >
+            <Car className="w-3.5 h-3.5 text-[#FF5E7E] shrink-0" />
+            <span>Buy Cars</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenGarage('skins');
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0B0D14]/65 hover:bg-[#131826] backdrop-blur-[3px] border border-[#2DD4BF]/45 text-xs sm:text-sm font-display font-bold text-[#2DD4BF] transition-colors cursor-pointer"
+          >
+            <span
+              className="w-3 h-3 rounded-full border border-white/40 shrink-0"
+              style={{ backgroundColor: activeColor }}
+            />
+            <Palette className="w-3.5 h-3.5 shrink-0" />
+            <span>Skins · Ad / $</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenLeaderboard();
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0B0D14]/65 hover:bg-[#131826] backdrop-blur-[3px] border border-[#FFB347]/45 text-xs sm:text-sm font-display font-bold text-[#FFB347] transition-colors cursor-pointer"
+          >
+            <Crown className="w-3.5 h-3.5 shrink-0" />
+            <span>Leaderboard</span>
+          </button>
+        </div>
+
+        {/* Quick 5-Car Front Panel Swatches (owned equip immediately; locked opens Buy Cars) */}
+        <div
+          className="mt-2 flex items-center justify-center gap-2 px-3 py-1.5 rounded-full bg-[#0B0D14]/55 backdrop-blur-[3px] border border-white/12"
+          onPointerDown={(e) => e.stopPropagation()}
+          onPointerUp={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {CAR_LIST.map((car) => {
+            const owned = garage.ownedCars.includes(car.id);
+            const active = garage.selectedCar === car.id;
+            return (
               <button
+                key={car.id}
                 type="button"
-                onClick={onClearChallenge}
-                className="text-xs font-medium text-slate-300 hover:text-white underline cursor-pointer"
+                aria-label={owned ? `Select ${car.name}` : `Unlock ${car.name} for $${car.price}`}
+                aria-pressed={active}
+                title={owned ? car.name : `${car.name} ($${car.price})`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (owned) {
+                    onSelectCar(car.id);
+                  } else {
+                    onOpenGarage('cars');
+                  }
+                }}
+                className={`relative flex items-center justify-center w-6 h-6 rounded-full transition-transform cursor-pointer ${
+                  active
+                    ? 'scale-115 ring-2 ring-white ring-offset-2 ring-offset-[#0B0D14]'
+                    : owned
+                    ? 'opacity-80 hover:opacity-100'
+                    : 'opacity-65 hover:opacity-100'
+                }`}
+                style={{ backgroundColor: car.bodyColor }}
               >
-                Clear Challenge
+                {!owned && (
+                  <Lock className="w-3 h-3 text-[#0B0D14] drop-shadow-[0_1px_1px_rgba(255,255,255,0.65)]" />
+                )}
               </button>
-            </div>
-          )}
+            );
+          })}
+          <span className="ml-1 text-[11px] font-semibold text-slate-200 hidden sm:inline">
+            {activeCar.name} · {activeSkin.name}
+          </span>
+        </div>
 
-          {/* Simplest Color-Only Car Selection */}
-          <div className="w-full max-w-md mx-auto">
-            <div className="text-xs font-semibold text-slate-300 tracking-wide mb-2 text-center">
-              Select Ride
-            </div>
-            <div className="grid grid-cols-3 gap-2.5 sm:gap-3 justify-items-center">
-              {CAR_LIST.map((car) => {
-                const active = selectedCar === car.id;
-                return (
-                  <button
-                    key={car.id}
-                    type="button"
-                    aria-label={`Select ${car.name} colored car`}
-                    aria-pressed={active}
-                    onClick={() => onSelectCar(car.id)}
-                    className={`w-full flex flex-col items-center justify-center py-2.5 sm:py-3.5 px-2 rounded-xl border transition-all duration-150 cursor-pointer ${
-                      active
-                        ? 'bg-[#161B2B]/95 scale-[1.03]'
-                        : 'bg-[#0F131F]/80 border-white/15 hover:border-white/35'
-                    }`}
-                    style={
-                      active
-                        ? {
-                            borderColor: car.bodyColor,
-                            boxShadow: `0 0 0 2px ${car.bodyColor}55, 0 10px 24px rgba(0,0,0,0.45)`,
-                          }
-                        : undefined
-                    }
-                  >
-                    <CarIllustration car={car} className="w-9 h-16 sm:w-12 sm:h-20" />
-                    <span
-                      className="mt-1.5 sm:mt-2 w-7 sm:w-8 h-1.5 rounded-full transition-opacity"
-                      style={{
-                        backgroundColor: car.bodyColor,
-                        opacity: active ? 1 : 0.45,
-                      }}
-                      aria-hidden="true"
-                    />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Primary Start CTA + Leaderboard Trigger (Row 1) & Bonus Score Watch Ad (Row 2 below) */}
-          <div className="w-full flex flex-col items-center gap-2 pt-0.5">
-            <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
-              <button
-                type="button"
-                onClick={onStart}
-                className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-5 py-2.5 sm:px-7 sm:py-3 rounded-lg bg-[#FF5E7E] hover:bg-[#FF7490] active:translate-y-px text-[#0B0D14] font-display font-extrabold text-lg sm:text-2xl tracking-wide transition-colors shadow-lg cursor-pointer whitespace-nowrap"
-              >
-                <Play className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
-                <span>Start Run</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onOpenLeaderboard}
-                className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3.5 py-2.5 sm:px-5 sm:py-3 rounded-lg bg-[#131826]/90 hover:bg-[#1B2236] border border-white/15 text-slate-100 font-display font-bold text-base sm:text-xl tracking-wide transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#FFB347]" />
-                <span>Leaderboard</span>
-              </button>
-            </div>
-
-            {/* Compact Bonus Score Watch Ad CTA below */}
+        {/* Incoming Challenge Notice (only shown when racing a rival link) */}
+        {challenge && (
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            onPointerUp={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            className="mt-2.5 flex items-center gap-2.5 px-3.5 py-1.5 rounded-lg bg-[#0B0D14]/70 backdrop-blur-[3px] border border-[#FFB347]/45 text-xs"
+          >
+            <span className="font-semibold text-[#FFB347] tabular-nums">
+              {challenge.targetDistance
+                ? `Target ${challenge.targetDistance.toLocaleString()}m`
+                : challenge.targetScore
+                ? `Target $${challenge.targetScore.toLocaleString()}`
+                : 'Rival Challenge Active'}
+            </span>
             <button
               type="button"
-              onClick={onWatchBonusAd}
-              className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 sm:px-5 sm:py-2.5 rounded-lg font-display font-bold text-sm sm:text-base tracking-wide transition-all duration-150 cursor-pointer whitespace-nowrap shadow-lg ${
-                bonusCoinsEarned > 0
-                  ? 'bg-[#10B981] hover:bg-[#34D399] text-[#0B0D14]'
-                  : 'bg-[#38BDF8] hover:bg-[#7DD3FC] text-[#0B0D14]'
-              }`}
+              onClick={onClearChallenge}
+              className="text-slate-300 hover:text-white underline cursor-pointer"
             >
-              <Gift className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-              <span>
-                {bonusCoinsEarned > 0
-                  ? `+$${bonusCoinsEarned.toLocaleString()} Bonus Active!`
-                  : 'Watch Ad for +$500 Bonus'}
-              </span>
+              Clear
             </button>
           </div>
+        )}
+      </div>
 
-          {/* Compact Centered Unique Top 3 Most Wanted Strip */}
-          <div className="w-full max-w-md mx-auto rounded-xl bg-[#0B0D14]/82 border border-white/12 p-3.5 text-center">
-            <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-[#FFB347] mb-2">
-              <Crown className="w-3.5 h-3.5" />
-              <span>Most Wanted Top 3</span>
+      {/* Bottom Floating Glowing Arcade Start & Control Text */}
+      <div className="relative z-10 pointer-events-none flex flex-col items-center gap-2 text-center">
+        <div className="px-6 py-3 rounded-2xl bg-gradient-to-t from-[#0B0D14]/70 via-[#0B0D14]/45 to-transparent flex flex-col items-center gap-2 animate-gaming-prompt">
+          <div className="flex items-center justify-center gap-2.5 sm:gap-3">
+            <ArrowLeft className="w-5 h-5 sm:w-6 sm:h-6 text-[#2DD4BF] animate-swipe-glide shrink-0 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]" />
+            <span className="font-display italic font-extrabold text-2xl sm:text-4xl tracking-wider uppercase bg-gradient-to-r from-[#FFF7ED] via-[#FFB347] to-[#FF5E7E] bg-clip-text text-transparent drop-shadow-[0_3px_12px_rgba(0,0,0,0.95)]">
+              {isTouchDevice ? 'TAP OR SWIPE TO RACE' : 'CLICK, SWIPE OR PRESS ANY KEY'}
+            </span>
+            <ArrowRight className="w-5 h-5 sm:w-6 sm:h-6 text-[#FF5E7E] animate-swipe-glide shrink-0 drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]" />
+          </div>
+
+          {isTouchDevice ? (
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 font-display italic font-bold text-sm sm:text-base tracking-wide uppercase [text-shadow:0_2px_8px_rgba(0,0,0,0.95)]">
+              <span className="inline-flex items-center gap-1 text-[#2DD4BF]">
+                <MoveHorizontal className="w-4 h-4" />
+                <span>Left / Right Steer</span>
+              </span>
+              <span className="text-white/40" aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1 text-[#FF5E7E]">
+                <Zap className="w-4 h-4 fill-current" />
+                <span>Boost</span>
+              </span>
+              <span className="text-white/40" aria-hidden="true">·</span>
+              <span className="text-[#FFB347]">Drift</span>
             </div>
-            {leaderboardLoading ? (
-              <div className="py-2 text-xs text-slate-400">Loading leaderboard...</div>
-            ) : topThree.length === 0 ? (
-              <div className="py-2 text-xs text-slate-400">
-                No records yet · Be the #1 driver!
-              </div>
-            ) : (
-              <div className="grid grid-cols-3 gap-2">
-                {topThree.map((entry, idx) => (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    onClick={() => onChallengeEntry(entry)}
-                    className="flex flex-col items-center justify-center p-2 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/8 transition-colors cursor-pointer min-w-0"
-                    title={`Race ${entry.driverName}'s Run`}
-                  >
-                    <span
-                      className={`font-mono-num text-[11px] font-bold ${
-                        idx === 0 ? 'text-[#FFB347]' : 'text-slate-300'
-                      }`}
-                    >
-                      #{idx + 1}
-                    </span>
-                    <span className="text-xs font-semibold text-white truncate w-full">
-                      {entry.driverName}
-                    </span>
-                    <span className="font-mono-num text-xs font-bold text-[#FFB347]">
-                      ${entry.haul.toLocaleString()}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Centered Control Signs Help */}
-        <div className="pt-3 flex flex-col items-center justify-center gap-2 text-center">
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-xs text-slate-300 text-center">
-            <span>◀ ▶ / A D Left &amp; Right</span>
-            <span aria-hidden="true">·</span>
-            <span>▲ Boost</span>
-            <span aria-hidden="true">·</span>
-            <span>⎵ Space Drift</span>
-            <span aria-hidden="true">·</span>
-            <span>⇧ Shift Nitro</span>
-            <span aria-hidden="true">·</span>
-            <span>Mobile: Buttons / Swipe</span>
-          </div>
-
-          <p className="text-xs font-semibold text-[#FFB347] tracking-wide">
-            A Game by Rakesh Bhardwaj
-          </p>
-          <p className="text-[11px] font-medium text-slate-400 tracking-wide">
-            © 2026 Rakesh Bhardwaj · All Rights Reserved
-          </p>
-        </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 font-display italic font-bold text-sm sm:text-base tracking-wide uppercase [text-shadow:0_2px_8px_rgba(0,0,0,0.95)]">
+              <span className="inline-flex items-center gap-1">
+                <kbd className="not-italic px-1.5 py-0.5 rounded bg-[#0B0D14]/75 border border-white/30 font-mono-num text-[11px] text-white">◀</kbd>
+                <kbd className="not-italic px-1.5 py-0.5 rounded bg-[#0B0D14]/75 border border-white/30 font-mono-num text-[11px] text-white">▶</kbd>
+                <span className="text-slate-300 text-xs">/</span>
+                <kbd className="not-italic px-1.5 py-0.5 rounded bg-[#0B0D14]/75 border border-white/30 font-mono-num text-[11px] text-white">A</kbd>
+                <kbd className="not-italic px-1.5 py-0.5 rounded bg-[#0B0D14]/75 border border-white/30 font-mono-num text-[11px] text-white">D</kbd>
+                <span className="text-[#2DD4BF] ml-0.5">Steer</span>
+              </span>
+              <span className="text-white/40" aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="not-italic px-1.5 py-0.5 rounded bg-[#0B0D14]/75 border border-white/30 font-mono-num text-[11px] text-white">▲</kbd>
+                <span className="text-[#FFB347]">Boost</span>
+              </span>
+              <span className="text-white/40" aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="not-italic px-1.5 py-0.5 rounded bg-[#0B0D14]/75 border border-white/30 font-mono-num text-[11px] text-white">Space</kbd>
+                <span className="text-[#FDE047]">Drift</span>
+              </span>
+              <span className="text-white/40" aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="not-italic px-1.5 py-0.5 rounded bg-[#0B0D14]/75 border border-white/30 font-mono-num text-[11px] text-white">Shift</kbd>
+                <span className="text-[#FF5E7E]">Nitro</span>
+              </span>
+            </div>
+          )}
         </div>
       </div>
     </div>

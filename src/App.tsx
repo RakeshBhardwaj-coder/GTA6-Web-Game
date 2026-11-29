@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameHud } from './components/GameHud';
+import { GarageModal } from './components/GarageModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { PauseModal } from './components/PauseModal';
 import { EndModal } from './components/EndModal';
@@ -12,18 +13,27 @@ import {
   notifyGameplayStart,
   notifyGameplayStop,
   notifyHappytime,
-  requestRewardedAd,
   setGameItem,
 } from './game/crazygames';
 import {
   createEngineWorld,
   EngineWorld,
-  getBestScore,
   getHudSnapshot,
   InputState,
+  LANE_CENTERS,
   reviveEngineWorld,
   stepEngine,
 } from './game/engine';
+import {
+  addWalletMoney,
+  buyCar,
+  buySkin,
+  GarageState,
+  loadGarageState,
+  selectOwnedCar,
+  selectOwnedSkin,
+  unlockSkinByAd,
+} from './game/garage';
 import { LeaderboardEntry, subscribeLeaderboard } from './game/leaderboard';
 import { generateRandomSeed, parseChallengeFromUrl } from './game/prng';
 import { renderWorld } from './game/renderer';
@@ -34,10 +44,10 @@ import {
   GameState,
   HudSnapshot,
   RunSummary,
+  SkinId,
 } from './game/types';
 
 const CONTROL_MODE_STORAGE_KEY = 'leonida_control_mode_v2';
-const SELECTED_CAR_STORAGE_KEY = 'leonida_selected_car_v1';
 
 function getInitialControlMode(): ControlMode {
   try {
@@ -47,17 +57,6 @@ function getInitialControlMode(): ControlMode {
     // ignore storage failures
   }
   return 'BUTTONS';
-}
-
-function getInitialSelectedCar(challengeCar?: CarId): CarId {
-  if (challengeCar) return challengeCar;
-  try {
-    const saved = getGameItem(SELECTED_CAR_STORAGE_KEY);
-    if (saved === 'cheetah' || saved === 'banshee' || saved === 'comet') return saved;
-  } catch {
-    // ignore storage failures
-  }
-  return 'cheetah';
 }
 
 function detectTouchCapable(): boolean {
@@ -74,6 +73,7 @@ function makeInitialHud(
   carId: CarId,
   seed: number,
   targetScore: number | null,
+  targetDistance: number | null,
   muted: boolean
 ): HudSnapshot {
   const spec = CARS[carId];
@@ -106,7 +106,60 @@ function makeInitialHud(
     blasting: false,
     seed,
     targetScore,
+    targetDistance,
     muted,
+  };
+}
+
+const SILENT_PREVIEW_SOUND = new Proxy(
+  {},
+  {
+    get: (_target, prop) => {
+      if (prop === 'isMuted' || prop === 'toggleMute' || prop === 'reloadMutedPreference') {
+        return () => true;
+      }
+      return () => {};
+    },
+  }
+) as unknown as SoundEngine;
+
+function computePreviewCruiseInput(world: EngineWorld): InputState {
+  const p = world.player;
+  const lookAhead = 460;
+  let bestLaneX = p.laneX;
+  let bestScore = -1e9;
+
+  for (const laneX of LANE_CENTERS) {
+    let score = -Math.abs(laneX - p.laneX) * 0.08;
+    for (const tr of world.traffic) {
+      if (tr.wrecked) continue;
+      const dy = tr.worldY - p.worldY;
+      if (dy > -80 && dy < lookAhead && Math.abs(tr.laneX - laneX) < 62) {
+        score -= 900 * (1 - Math.max(0, dy) / lookAhead) + 220;
+      }
+    }
+    for (const hz of world.hazards) {
+      const dy = hz.worldY - p.worldY;
+      if (dy > -80 && dy < lookAhead && Math.abs(hz.laneX - laneX) < 68) {
+        score -= 1200;
+      }
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestLaneX = laneX;
+    }
+  }
+
+  const dx = bestLaneX - p.laneX;
+  const steer = Math.max(-1, Math.min(1, dx / 44));
+  return {
+    left: steer < -0.15,
+    right: steer > 0.15,
+    up: false,
+    down: false,
+    drift: false,
+    nitro: false,
+    touchSteer: steer,
   };
 }
 
@@ -114,13 +167,10 @@ export default function App() {
   const [initialChallenge] = useState<ChallengeInfo | null>(() => parseChallengeFromUrl());
   const [challenge, setChallenge] = useState<ChallengeInfo | null>(initialChallenge);
   const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
-  const [selectedCar, setSelectedCar] = useState<CarId>(() =>
-    getInitialSelectedCar(initialChallenge?.challengerCar)
-  );
-  const [bestScore, setBestScore] = useState<number>(() => getBestScore('ENDLESS'));
+  const [garage, setGarage] = useState<GarageState>(() => loadGarageState());
+  const [garageModalTab, setGarageModalTab] = useState<'cars' | 'skins' | null>(null);
   const [runSummary, setRunSummary] = useState<RunSummary | null>(null);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
-  const [bonusCoinsEarned, setBonusCoinsEarned] = useState(0);
   const [highlightEntryId, setHighlightEntryId] = useState<string | null>(null);
   const [leaderboardEntries, setLeaderboardEntries] = useState<LeaderboardEntry[]>([]);
   const [leaderboardLoading, setLeaderboardLoading] = useState(true);
@@ -135,9 +185,10 @@ export default function App() {
   const [muted, setMuted] = useState<boolean>(() => soundRef.current?.isMuted() ?? false);
   const [hud, setHud] = useState<HudSnapshot>(() =>
     makeInitialHud(
-      initialChallenge?.challengerCar ?? 'cheetah',
+      initialChallenge?.challengerCar ?? garage.selectedCar,
       initialChallenge?.seed ?? generateRandomSeed(),
       initialChallenge?.targetScore ?? null,
+      initialChallenge?.targetDistance ?? null,
       soundRef.current?.isMuted() ?? false
     )
   );
@@ -170,7 +221,19 @@ export default function App() {
   });
 
   const showLeaderboardRef = useRef(false);
+  const garageModalOpenRef = useRef(false);
   const wasBlastingRef = useRef(false);
+  const selectedCarRef = useRef<CarId>(garage.selectedCar);
+  const selectedSkinRef = useRef<SkinId>(garage.selectedSkin);
+
+  useEffect(() => {
+    selectedCarRef.current = garage.selectedCar;
+    selectedSkinRef.current = garage.selectedSkin;
+    if (gameStateRef.current === 'TITLE_MENU' && worldRef.current) {
+      worldRef.current.carId = garage.selectedCar;
+      worldRef.current.skinId = garage.selectedSkin;
+    }
+  }, [garage.selectedCar, garage.selectedSkin]);
 
   useEffect(() => {
     gameStateRef.current = gameState;
@@ -186,11 +249,8 @@ export default function App() {
     let active = true;
     void initCrazyGamesSdk().then((ready) => {
       if (!active || !ready) return;
-      setBestScore(getBestScore('ENDLESS'));
       setControlMode(getInitialControlMode());
-      if (!initialChallenge?.challengerCar) {
-        setSelectedCar(getInitialSelectedCar());
-      }
+      setGarage(loadGarageState());
       if (soundRef.current) {
         const nextMuted = soundRef.current.reloadMutedPreference();
         setMuted(nextMuted);
@@ -212,12 +272,12 @@ export default function App() {
   }, [controlMode]);
 
   useEffect(() => {
-    setGameItem(SELECTED_CAR_STORAGE_KEY, selectedCar);
-  }, [selectedCar]);
-
-  useEffect(() => {
     showLeaderboardRef.current = showLeaderboard;
   }, [showLeaderboard]);
+
+  useEffect(() => {
+    garageModalOpenRef.current = garageModalTab !== null;
+  }, [garageModalTab]);
 
   useEffect(() => {
     const updateTouch = () => setIsTouchDevice(detectTouchCapable());
@@ -254,41 +314,71 @@ export default function App() {
     };
   }, []);
 
+  const syncRunCashToWallet = useCallback((world: EngineWorld | null) => {
+    if (!world) return;
+    const earned = Math.floor(world.score.haul);
+    const unbanked = earned - world.score.bankedHaul;
+    if (unbanked > 0) {
+      world.score.bankedHaul += unbanked;
+      setGarage(addWalletMoney(unbanked));
+    }
+  }, []);
+
+  const handleSelectCar = useCallback((id: CarId) => {
+    setGarage(selectOwnedCar(id));
+  }, []);
+
+  const handleBuyCar = useCallback((id: CarId) => {
+    const res = buyCar(id);
+    setGarage(res.state);
+    return { ok: res.ok, error: res.error };
+  }, []);
+
+  const handleSelectSkin = useCallback((id: SkinId) => {
+    setGarage(selectOwnedSkin(id));
+  }, []);
+
+  const handleBuySkin = useCallback((id: SkinId) => {
+    const res = buySkin(id);
+    setGarage(res.state);
+    return { ok: res.ok, error: res.error };
+  }, []);
+
+  const handleUnlockSkinByAd = useCallback((id: SkinId) => {
+    setGarage(unlockSkinByAd(id));
+    notifyHappytime();
+  }, []);
+
+  const handleGarageBonusCoins = useCallback((amount: number) => {
+    setGarage(addWalletMoney(amount));
+    notifyHappytime();
+  }, []);
+
   const startNewRun = useCallback(
     (reuseSeed?: number) => {
       const seed = reuseSeed ?? challenge?.seed ?? generateRandomSeed();
       const targetScore = challenge?.targetScore ?? null;
+      const targetDistance = challenge?.targetDistance ?? null;
+      const carToUse = challenge?.challengerCar ?? selectedCarRef.current;
       const world = createEngineWorld({
         seed,
         mode: 'ENDLESS',
-        carId: selectedCar,
+        carId: carToUse,
+        skinId: selectedSkinRef.current,
         targetScore,
+        targetDistance,
       });
-      if (bonusCoinsEarned > 0) {
-        world.score.haul += bonusCoinsEarned;
-      }
       worldRef.current = world;
       wasBlastingRef.current = false;
       resetInputs();
+      setGarageModalTab(null);
       setRunSummary(null);
       setHud(getHudSnapshot(world, soundRef.current?.isMuted() ?? false));
       soundRef.current?.startDrivingLoops();
       setGameState('PLAYING');
     },
-    [challenge, resetInputs, selectedCar, bonusCoinsEarned]
+    [challenge, resetInputs]
   );
-
-  const handleWatchBonusAd = useCallback(() => {
-    requestRewardedAd(
-      () => {
-        setBonusCoinsEarned((prev) => prev + 500);
-        notifyHappytime();
-      },
-      () => {
-        // finished
-      }
-    );
-  }, []);
 
   const handleRevive = useCallback(() => {
     const world = worldRef.current;
@@ -296,6 +386,7 @@ export default function App() {
       startNewRun(challenge?.seed);
       return;
     }
+    syncRunCashToWallet(world);
     reviveEngineWorld(world);
     wasBlastingRef.current = false;
     resetInputs();
@@ -303,12 +394,14 @@ export default function App() {
     setHud(getHudSnapshot(world, soundRef.current?.isMuted() ?? false));
     soundRef.current?.startDrivingLoops();
     setGameState('PLAYING');
-  }, [challenge?.seed, resetInputs, startNewRun]);
+  }, [challenge?.seed, resetInputs, startNewRun, syncRunCashToWallet]);
 
   const handleEndBonusCoinsAdded = useCallback((amount: number) => {
     if (worldRef.current) {
       worldRef.current.score.haul += amount;
+      worldRef.current.score.bankedHaul += amount;
     }
+    setGarage(addWalletMoney(amount));
     notifyHappytime();
   }, []);
 
@@ -332,10 +425,11 @@ export default function App() {
   const handlePause = useCallback(() => {
     if (gameStateRef.current !== 'PLAYING') return;
     if (worldRef.current?.blast.active) return;
+    syncRunCashToWallet(worldRef.current);
     resetInputs();
     soundRef.current?.stopDrivingLoops();
     setGameState('PAUSED');
-  }, [resetInputs]);
+  }, [resetInputs, syncRunCashToWallet]);
 
   const handleResume = useCallback(() => {
     if (gameStateRef.current !== 'PAUSED') return;
@@ -345,12 +439,13 @@ export default function App() {
   }, [resetInputs]);
 
   const handleQuitToTitle = useCallback(() => {
+    syncRunCashToWallet(worldRef.current);
     resetInputs();
     soundRef.current?.stopDrivingLoops();
     worldRef.current = null;
     setRunSummary(null);
     setGameState('TITLE_MENU');
-  }, [resetInputs]);
+  }, [resetInputs, syncRunCashToWallet]);
 
   const handleTouchInput = useCallback(
     (patch: { steer?: number; drift?: boolean; nitro?: boolean }) => {
@@ -366,18 +461,21 @@ export default function App() {
       const nextChallenge: ChallengeInfo = {
         seed: entry.seed,
         targetScore: entry.haul,
+        targetDistance: entry.distanceMeters,
         challengerCar: entry.carId,
         challengerName: entry.driverName,
       };
       setChallenge(nextChallenge);
-      setSelectedCar(entry.carId);
       setShowLeaderboard(false);
+      setGarageModalTab(null);
 
       const world = createEngineWorld({
         seed: entry.seed,
         mode: 'ENDLESS',
         carId: entry.carId,
+        skinId: selectedSkinRef.current,
         targetScore: entry.haul,
+        targetDistance: entry.distanceMeters,
       });
       worldRef.current = world;
       wasBlastingRef.current = false;
@@ -469,16 +567,31 @@ export default function App() {
         return;
       }
 
+      if (garageModalOpenRef.current) {
+        if (code === 'Escape') {
+          e.preventDefault();
+          setGarageModalTab(null);
+        }
+        return;
+      }
+
       if (code === 'KeyM' && !e.repeat) {
         handleToggleMute();
         return;
       }
 
       if (gameStateRef.current === 'TITLE_MENU') {
-        if (code === 'Enter' && !e.repeat) {
-          e.preventDefault();
-          startNewRun();
-        } else if (code === 'Space' && activeTag !== 'BUTTON' && !e.repeat) {
+        if (
+          !e.repeat &&
+          (code === 'Enter' ||
+            (code === 'Space' && activeTag !== 'BUTTON') ||
+            code === 'ArrowLeft' ||
+            code === 'ArrowRight' ||
+            code === 'ArrowUp' ||
+            code === 'KeyA' ||
+            code === 'KeyD' ||
+            code === 'KeyW')
+        ) {
           e.preventDefault();
           startNewRun();
         }
@@ -579,68 +692,89 @@ export default function App() {
       lastTime = now;
 
       const canvas = canvasRef.current;
-      const world = worldRef.current;
-      if (
-        canvas &&
-        world &&
-        (gameStateRef.current === 'PLAYING' ||
-          gameStateRef.current === 'PAUSED' ||
-          gameStateRef.current === 'GAME_OVER')
-      ) {
-        if (gameStateRef.current === 'PLAYING') {
-          const keys = heldKeysRef.current;
-          const touch = touchInputRef.current;
-          const sw = swipeStateRef.current;
-          const swipeNitroActive = sw.swipeNitroUntil > now;
-          const combinedTouchSteer =
-            Math.abs(touch.steer) > 0.05 ? touch.steer : sw.swipeSteer;
-
-          const input: InputState = {
-            left: keys.has('ArrowLeft') || keys.has('KeyA'),
-            right: keys.has('ArrowRight') || keys.has('KeyD'),
-            up: keys.has('ArrowUp') || keys.has('KeyW'),
-            down: keys.has('ArrowDown') || keys.has('KeyS'),
-            drift: keys.has('Space') || touch.drift || sw.swipeDrift,
-            nitro:
-              keys.has('ShiftLeft') ||
-              keys.has('ShiftRight') ||
-              keys.has('KeyN') ||
-              touch.nitro ||
-              swipeNitroActive,
-            touchSteer: combinedTouchSteer,
-          };
-
-          stepEngine(world, rawDt, input, soundRef.current!, (summary) => {
-            wasBlastingRef.current = false;
-            setRunSummary(summary);
-            setBestScore(getBestScore('ENDLESS'));
-            if (summary.isNewBest && summary.haul >= 3000) {
-              notifyHappytime();
-            }
-            setHud(getHudSnapshot(world, soundRef.current?.isMuted() ?? false));
-            soundRef.current?.stopDrivingLoops();
-            setGameState('GAME_OVER');
+      if (canvas) {
+        if (gameStateRef.current === 'TITLE_MENU' && !worldRef.current) {
+          worldRef.current = createEngineWorld({
+            seed: generateRandomSeed(),
+            mode: 'ENDLESS',
+            carId: selectedCarRef.current,
+            skinId: selectedSkinRef.current,
+            targetScore: null,
+            targetDistance: null,
           });
-
-          if (world.blast.active && !wasBlastingRef.current) {
-            wasBlastingRef.current = true;
-            setHud(getHudSnapshot(world, soundRef.current?.isMuted() ?? false));
-          } else {
-            hudSyncAccum += rawDt;
-            if (hudSyncAccum >= 0.05) {
-              hudSyncAccum = 0;
-              setHud(getHudSnapshot(world, soundRef.current?.isMuted() ?? false));
-            }
-          }
         }
 
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          const dpr = Math.min(window.devicePixelRatio || 1, 2);
-          ctx.save();
-          ctx.scale(dpr, dpr);
-          renderWorld(ctx, world, window.innerWidth, window.innerHeight);
-          ctx.restore();
+        const world = worldRef.current;
+        if (world) {
+          if (gameStateRef.current === 'TITLE_MENU') {
+            world.carId = selectedCarRef.current;
+            world.skinId = selectedSkinRef.current;
+            world.player.health = world.player.maxHealth;
+            world.player.invulnTimer = 1;
+            world.score.wantedLevel = 0;
+            world.score.wantedPoints = 0;
+            const previewInput = computePreviewCruiseInput(world);
+            stepEngine(world, rawDt, previewInput, SILENT_PREVIEW_SOUND, () => {
+              world.player.health = world.player.maxHealth;
+              world.blast.active = false;
+            });
+          } else if (gameStateRef.current === 'PLAYING') {
+            const keys = heldKeysRef.current;
+            const touch = touchInputRef.current;
+            const sw = swipeStateRef.current;
+            const swipeNitroActive = sw.swipeNitroUntil > now;
+            const combinedTouchSteer =
+              Math.abs(touch.steer) > 0.05 ? touch.steer : sw.swipeSteer;
+
+            const input: InputState = {
+              left: keys.has('ArrowLeft') || keys.has('KeyA'),
+              right: keys.has('ArrowRight') || keys.has('KeyD'),
+              up: keys.has('ArrowUp') || keys.has('KeyW'),
+              down: keys.has('ArrowDown') || keys.has('KeyS'),
+              drift: keys.has('Space') || touch.drift || sw.swipeDrift,
+              nitro:
+                keys.has('ShiftLeft') ||
+                keys.has('ShiftRight') ||
+                keys.has('KeyN') ||
+                touch.nitro ||
+                swipeNitroActive,
+              touchSteer: combinedTouchSteer,
+            };
+
+            stepEngine(world, rawDt, input, soundRef.current!, (summary) => {
+              wasBlastingRef.current = false;
+              syncRunCashToWallet(world);
+              setRunSummary(summary);
+              if (summary.isNewBest && summary.distanceMeters >= 500) {
+                notifyHappytime();
+              }
+              setHud(getHudSnapshot(world, soundRef.current?.isMuted() ?? false));
+              soundRef.current?.stopDrivingLoops();
+              setGameState('GAME_OVER');
+            });
+
+            if (world.blast.active && !wasBlastingRef.current) {
+              wasBlastingRef.current = true;
+              syncRunCashToWallet(world);
+              setHud(getHudSnapshot(world, soundRef.current?.isMuted() ?? false));
+            } else {
+              hudSyncAccum += rawDt;
+              if (hudSyncAccum >= 0.05) {
+                hudSyncAccum = 0;
+                syncRunCashToWallet(world);
+                setHud(getHudSnapshot(world, soundRef.current?.isMuted() ?? false));
+              }
+            }
+          }
+
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            ctx.save();
+            ctx.scale(dpr, dpr);
+            renderWorld(ctx, world, window.innerWidth, window.innerHeight);
+            ctx.restore();
+          }
         }
       }
 
@@ -663,31 +797,25 @@ export default function App() {
         onPointerMove={handleCanvasPointerMove}
         onPointerUp={handleCanvasPointerEnd}
         onPointerCancel={handleCanvasPointerEnd}
-        className={`block w-full h-full touch-none ${
-          gameState === 'TITLE_MENU' ? 'hidden' : 'block'
-        }`}
+        className="block w-full h-full touch-none"
       />
 
       {gameState === 'TITLE_MENU' && (
         <TitleScreen
-          selectedCar={selectedCar}
-          onSelectCar={setSelectedCar}
-          bestScore={bestScore}
+          garage={garage}
+          onSelectCar={handleSelectCar}
+          onOpenGarage={(tab) => setGarageModalTab(tab)}
+          onOpenLeaderboard={() => {
+            setHighlightEntryId(null);
+            setShowLeaderboard(true);
+          }}
           challenge={challenge}
           onClearChallenge={() => {
             setChallenge(null);
             window.history.replaceState({}, '', window.location.pathname);
           }}
           onStart={() => startNewRun()}
-          onOpenLeaderboard={() => {
-            setHighlightEntryId(null);
-            setShowLeaderboard(true);
-          }}
-          onWatchBonusAd={handleWatchBonusAd}
-          bonusCoinsEarned={bonusCoinsEarned}
-          topEntries={leaderboardEntries}
-          leaderboardLoading={leaderboardLoading}
-          onChallengeEntry={handleChallengeFromLeaderboard}
+          isTouchDevice={isTouchDevice}
           muted={muted}
           onToggleMute={handleToggleMute}
         />
@@ -720,6 +848,7 @@ export default function App() {
       {gameState === 'GAME_OVER' && runSummary && (
         <EndModal
           summary={runSummary}
+          walletMoney={garage.walletMoney}
           entries={leaderboardEntries}
           leaderboardLoading={leaderboardLoading}
           leaderboardError={leaderboardError}
@@ -732,6 +861,20 @@ export default function App() {
             setShowLeaderboard(true);
           }}
           onBackToTitle={handleQuitToTitle}
+        />
+      )}
+
+      {garageModalTab && (
+        <GarageModal
+          garage={garage}
+          initialTab={garageModalTab}
+          onClose={() => setGarageModalTab(null)}
+          onSelectCar={handleSelectCar}
+          onBuyCar={handleBuyCar}
+          onSelectSkin={handleSelectSkin}
+          onBuySkin={handleBuySkin}
+          onUnlockSkinByAd={handleUnlockSkinByAd}
+          onWatchAdBonusCoins={handleGarageBonusCoins}
         />
       )}
 

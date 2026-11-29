@@ -130,7 +130,7 @@ export function subscribeLeaderboard(
 ): () => void {
   const q = query(
     collection(db, COLLECTION_NAME),
-    orderBy('haul', 'desc'),
+    orderBy('distanceMeters', 'desc'),
     limit(150)
   );
 

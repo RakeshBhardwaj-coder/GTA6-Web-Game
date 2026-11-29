@@ -46,7 +46,7 @@
         "carId": {
           "type": "string",
           "description": "Vehicle identifier used for the run.",
-          "enum": ["cheetah", "banshee", "comet"],
+          "enum": ["cheetah", "banshee", "comet", "viper", "apex"],
           "maxLength": 20
         },
         "mode": {

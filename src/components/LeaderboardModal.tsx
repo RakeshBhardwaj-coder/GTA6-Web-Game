@@ -33,12 +33,12 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   const handleShare = async () => {
     const baseUrl = `${window.location.origin}${window.location.pathname}`;
     const shareText = kingpin
-      ? `Check out the Global Leaderboard on GTA6 Web Game! #1 Winner ${kingpin.driverName} scored $${kingpin.haul.toLocaleString()} (${kingpin.distanceMeters.toLocaleString()}m)!`
-      : 'Race on the Global Leaderboard in GTA6 Web Game by Rakesh Bhardwaj!';
+      ? `Check out the Distance Leaderboard on Super Car Racing! #1 Winner ${kingpin.driverName} drove ${kingpin.distanceMeters.toLocaleString()}m ($${kingpin.haul.toLocaleString()})!`
+      : 'Race on the Global Distance Leaderboard in Super Car Racing!';
     if (navigator.share) {
       try {
         await navigator.share({
-          title: 'GTA6 Web Game — Global Leaderboard',
+          title: 'Super Car Racing — Global Leaderboard',
           text: shareText,
           url: baseUrl,
         });
@@ -74,10 +74,10 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
             <Trophy className="w-4 h-4" />
           </div>
           <h2 className="font-display font-extrabold text-3xl sm:text-4xl text-white leading-none">
-            GTA6 Web Game
+            Super Car Racing
           </h2>
           <p className="mt-1 text-xs sm:text-sm font-semibold text-[#FFB347] tracking-wide">
-            Global Leaderboard
+            Distance Leaderboard
           </p>
         </div>
 
@@ -130,12 +130,12 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                   </div>
 
                   <div className="flex items-baseline justify-center gap-3">
-                    <span className="font-display font-extrabold text-3xl sm:text-4xl text-[#FFB347] leading-none tabular-nums">
-                      ${kingpin.haul.toLocaleString()}
+                    <span className="font-display font-extrabold text-3xl sm:text-4xl text-[#38BDF8] leading-none tabular-nums">
+                      {kingpin.distanceMeters.toLocaleString()}m
                     </span>
                     <span className="text-slate-500" aria-hidden="true">·</span>
-                    <span className="font-mono-num text-sm sm:text-base font-bold text-[#38BDF8] tabular-nums">
-                      {kingpin.distanceMeters.toLocaleString()}m
+                    <span className="font-mono-num text-sm sm:text-base font-bold text-[#34D399] tabular-nums">
+                      ${kingpin.haul.toLocaleString()}
                     </span>
                   </div>
 
@@ -198,12 +198,12 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                               )}
                             </div>
                             <div className="flex items-center gap-1.5 text-[11px] font-mono-num">
-                              <span className="font-bold text-[#FFB347]">
-                                ${entry.haul.toLocaleString()}
+                              <span className="font-bold text-[#38BDF8]">
+                                {entry.distanceMeters.toLocaleString()}m
                               </span>
                               <span className="text-slate-500" aria-hidden="true">·</span>
-                              <span className="text-[#38BDF8]">
-                                {entry.distanceMeters.toLocaleString()}m
+                              <span className="text-[#34D399]">
+                                ${entry.haul.toLocaleString()}
                               </span>
                             </div>
                           </div>
@@ -232,32 +232,38 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
             type="button"
             disabled
             aria-current="page"
-            className="flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-lg bg-[#FFB347]/15 border border-[#FFB347]/45 text-[#FFB347] font-semibold text-xs sm:text-sm opacity-75 cursor-default pointer-events-none whitespace-nowrap"
+            aria-label="Leaderboard"
+            title="Leaderboard"
+            className="min-w-0 w-full flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 py-2 sm:py-2.5 px-1.5 sm:px-2.5 rounded-lg bg-[#FFB347]/15 border border-[#FFB347]/45 text-[#FFB347] font-semibold text-[10px] sm:text-sm leading-tight opacity-75 cursor-default pointer-events-none"
           >
             <Crown className="w-4 h-4 shrink-0" />
-            <span>Leaderboard</span>
+            <span className="max-w-full truncate">Leaderboard</span>
           </button>
 
           <button
             type="button"
             onClick={handleShare}
-            className="flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-lg bg-[#2DD4BF]/18 hover:bg-[#2DD4BF]/28 border border-[#2DD4BF]/40 text-[#2DD4BF] font-semibold text-xs sm:text-sm transition-colors cursor-pointer whitespace-nowrap"
+            aria-label={copiedShare ? 'Copied' : 'Share'}
+            title="Share"
+            className="min-w-0 w-full flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 py-2 sm:py-2.5 px-1.5 sm:px-2.5 rounded-lg bg-[#2DD4BF]/18 hover:bg-[#2DD4BF]/28 border border-[#2DD4BF]/40 text-[#2DD4BF] font-semibold text-[10px] sm:text-sm leading-tight transition-colors cursor-pointer"
           >
             {copiedShare ? (
               <Check className="w-4 h-4 shrink-0" />
             ) : (
               <Share2 className="w-4 h-4 shrink-0" />
             )}
-            <span>{copiedShare ? 'Copied' : 'Share'}</span>
+            <span className="max-w-full truncate">{copiedShare ? 'Copied' : 'Share'}</span>
           </button>
 
           <button
             type="button"
             onClick={onMainMenu}
-            className="flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-lg bg-white/8 hover:bg-white/14 border border-white/12 text-slate-200 font-semibold text-xs sm:text-sm transition-colors cursor-pointer whitespace-nowrap"
+            aria-label="Main Menu"
+            title="Main Menu"
+            className="min-w-0 w-full flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 py-2 sm:py-2.5 px-1.5 sm:px-2.5 rounded-lg bg-white/8 hover:bg-white/14 border border-white/12 text-slate-200 font-semibold text-[10px] sm:text-sm leading-tight transition-colors cursor-pointer"
           >
             <Home className="w-4 h-4 shrink-0" />
-            <span>Main Menu</span>
+            <span className="max-w-full truncate">Menu</span>
           </button>
         </div>
       </div>

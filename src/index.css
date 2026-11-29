@@ -169,6 +169,59 @@
   animation: podiumPop 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+@keyframes swipeHintGlide {
+  0%,
+  100% {
+    transform: translateX(-4px);
+  }
+  50% {
+    transform: translateX(4px);
+  }
+}
+
+.animate-swipe-glide {
+  animation: swipeHintGlide 1.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes gamingHintFade {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.95);
+  }
+  12%,
+  78% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+.animate-gaming-hint-fade {
+  animation: gamingHintFade 4500ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+@keyframes gamingPromptPulse {
+  0%,
+  100% {
+    opacity: 0.86;
+    transform: scale(0.99);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.02);
+  }
+}
+
+.animate-gaming-prompt {
+  animation: gamingPromptPulse 2.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

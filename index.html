@@ -3,12 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>GTA6 Web Game — Arcade Chase by Rakesh Bhardwaj</title>
-    <meta name="author" content="Rakesh Bhardwaj" />
-    <meta name="copyright" content="Copyright © 2026 Rakesh Bhardwaj. All Rights Reserved." />
-    <meta name="description" content="Original high-speed 2D coastal getaway racing by Rakesh Bhardwaj. Drift through traffic, wreck pursuing cruisers, activate Beast Armor, and top the leaderboard." />
-    <meta property="og:title" content="GTA6 Web Game — Arcade Chase by Rakesh Bhardwaj" />
-    <meta property="og:description" content="Original high-speed 2D coastal getaway racing by Rakesh Bhardwaj. Drift through traffic, wreck pursuing cruisers, activate Beast Armor, and top the leaderboard." />
+    <title>Super Car Racing</title>
+    <meta name="description" content="High-speed 2D coastal getaway racing. Drift through traffic, wreck pursuing cruisers, activate Beast Armor, and top the global leaderboard in Super Car Racing." />
+    <meta property="og:title" content="Super Car Racing" />
+    <meta property="og:description" content="High-speed 2D coastal getaway racing. Drift through traffic, wreck pursuing cruisers, activate Beast Armor, and top the global leaderboard in Super Car Racing." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -41,7 +39,28 @@
     <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js" onerror="this.onerror=null;console.warn('CrazyGames SDK offline or blocked');"></script>
   </head>
   <body class="bg-[#0B0D14] text-slate-100 antialiased selection:bg-[#FF5E7E]/30">
-    <div id="root"></div>
+    <div id="root">
+      <div style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:28px 16px 48px;background:radial-gradient(circle at top,#1f1630 0%,#0b0d14 68%);color:#f1f5f9;font-family:'Barlow Condensed','Plus Jakarta Sans',system-ui,sans-serif;text-align:center;">
+        <div style="display:flex;flex-direction:column;align-items:center;">
+          <div style="font-size:clamp(34px,7vw,58px);font-weight:800;font-style:italic;letter-spacing:-0.01em;line-height:1;background:linear-gradient(90deg,#FFF7ED 0%,#FFB347 52%,#FF5E7E 100%);-webkit-background-clip:text;background-clip:text;color:transparent;">
+            SUPER CAR RACING
+          </div>
+          <div style="margin-top:10px;display:flex;gap:6px;">
+            <span style="width:72px;height:4px;border-radius:999px;background:#FF5E7E;"></span>
+            <span style="width:44px;height:4px;border-radius:999px;background:#FFB347;"></span>
+            <span style="width:28px;height:4px;border-radius:999px;background:#2DD4BF;"></span>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:10px;">
+          <div style="width:160px;height:4px;border-radius:999px;background:rgba(255,255,255,0.12);overflow:hidden;">
+            <div style="width:55%;height:100%;border-radius:999px;background:linear-gradient(90deg,#FFB347,#FF5E7E);"></div>
+          </div>
+          <span style="font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:12px;font-weight:600;letter-spacing:0.08em;color:#cbd5e1;text-transform:uppercase;">
+            Loading Highway...
+          </span>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

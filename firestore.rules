@@ -89,7 +89,7 @@ service cloud.firestore {
       data.peakStars <= 5 &&
       data.carId is string &&
       data.carId.size() <= 20 &&
-      data.carId in ['cheetah', 'banshee', 'comet'] &&
+      data.carId in ['cheetah', 'banshee', 'comet', 'viper', 'apex'] &&
       data.mode is string &&
       data.mode.size() <= 20 &&
       data.mode in ['GETAWAY', 'DAILY', 'ENDLESS'] &&

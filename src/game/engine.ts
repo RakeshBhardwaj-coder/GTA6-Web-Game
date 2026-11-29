@@ -9,6 +9,7 @@ import {
   HudSnapshot,
   PraiseStyle,
   RunSummary,
+  SkinId,
 } from './types';
 
 export const PX_PER_METER = 14;
@@ -183,6 +184,7 @@ export interface EngineWorld {
   seed: number;
   mode: GameMode;
   carId: CarId;
+  skinId: SkinId;
   rng: () => number;
   curve: CurveParams;
   time: number;
@@ -190,6 +192,7 @@ export interface EngineWorld {
   shakeIntensity: number;
   cameraWorldX: number;
   targetScore: number | null;
+  targetDistance: number | null;
 
   player: {
     laneX: number;
@@ -219,6 +222,7 @@ export interface EngineWorld {
 
   score: {
     haul: number;
+    bankedHaul: number;
     combo: number;
     comboTimer: number; // seconds left
     maxCombo: number;
@@ -296,22 +300,22 @@ const CIVILIAN_COLORS = [
   '#F472B6',
 ];
 
-const BEST_SCORE_PREFIX = 'leonida_best_v1_';
+const BEST_DISTANCE_PREFIX = 'scr_best_dist_v1_';
 
-export function getBestScore(mode: GameMode): number {
+export function getBestDistance(mode: GameMode): number {
   try {
-    const val = getGameItem(`${BEST_SCORE_PREFIX}${mode}`);
+    const val = getGameItem(`${BEST_DISTANCE_PREFIX}${mode}`);
     return val ? parseInt(val, 10) || 0 : 0;
   } catch {
     return 0;
   }
 }
 
-function saveBestScore(mode: GameMode, score: number): boolean {
+function saveBestDistance(mode: GameMode, distanceMeters: number): boolean {
   try {
-    const prev = getBestScore(mode);
-    if (score > prev) {
-      setGameItem(`${BEST_SCORE_PREFIX}${mode}`, String(Math.round(score)));
+    const prev = getBestDistance(mode);
+    if (distanceMeters > prev) {
+      setGameItem(`${BEST_DISTANCE_PREFIX}${mode}`, String(Math.round(distanceMeters)));
       return true;
     }
     return false;
@@ -324,10 +328,12 @@ export function createEngineWorld(opts: {
   seed: number;
   mode: GameMode;
   carId: CarId;
+  skinId?: SkinId;
   targetScore: number | null;
+  targetDistance?: number | null;
 }): EngineWorld {
   const rng = createRng(opts.seed);
-  const spec = CARS[opts.carId];
+  const spec = CARS[opts.carId] ?? CARS.cheetah;
 
   const curve: CurveParams = {
     p1: rng() * Math.PI * 2,
@@ -338,7 +344,8 @@ export function createEngineWorld(opts: {
   const world: EngineWorld = {
     seed: opts.seed,
     mode: opts.mode,
-    carId: opts.carId,
+    carId: spec.id,
+    skinId: opts.skinId ?? 'factory',
     rng,
     curve,
     time: 0,
@@ -346,6 +353,7 @@ export function createEngineWorld(opts: {
     shakeIntensity: 0,
     cameraWorldX: 0,
     targetScore: opts.targetScore,
+    targetDistance: opts.targetDistance ?? null,
 
     player: {
       laneX: 52.5,
@@ -375,6 +383,7 @@ export function createEngineWorld(opts: {
 
     score: {
       haul: 0,
+      bankedHaul: 0,
       combo: 1,
       comboTimer: 0,
       maxCombo: 1,
@@ -508,8 +517,9 @@ function awardHaul(world: EngineWorld, baseAmount: number, bumpCombo: boolean): 
   } else if (world.score.comboTimer > 0) {
     world.score.comboTimer = Math.max(world.score.comboTimer, 2.5);
   }
-  const starBonus = 1 + Math.max(0, world.score.wantedLevel - 1) * 0.25;
-  const total = Math.round(baseAmount * world.score.combo * starBonus);
+  const comboMult = 1 + Math.min(6, Math.max(0, world.score.combo - 1)) * 0.15;
+  const starBonus = 1 + Math.max(0, world.score.wantedLevel - 1) * 0.1;
+  const total = Math.max(5, Math.round(baseAmount * comboMult * starBonus));
   world.score.haul += total;
   return total;
 }
@@ -591,10 +601,10 @@ function computeLoadBalance(world: EngineWorld): LoadBalance {
     Math.min(1, world.player.nitro / Math.max(1, world.player.maxNitro))
   );
   const pickupChance =
-    0.42 +
-    (1 - healthFactor) * 0.22 +
-    (nitroFactor < 0.45 ? 0.12 : 0) +
-    (world.score.combo >= 4 ? 0.05 : 0);
+    0.54 +
+    (1 - healthFactor) * 0.18 +
+    (nitroFactor < 0.45 ? 0.1 : 0) +
+    (world.score.combo >= 4 ? 0.04 : 0);
   const repairBias =
     healthFactor < 0.32 ? 0.5 : healthFactor < 0.62 ? 0.28 : 0.12;
   const copAggression = 0.72 + difficulty * 0.54;
@@ -727,17 +737,21 @@ function spawnTrafficWave(world: EngineWorld): void {
       pKind = 'repair';
     } else {
       const rem = (pRoll - bal.repairBias) / Math.max(0.01, 1 - bal.repairBias);
-      const cashCutoff = world.player.nitro < world.player.maxNitro * 0.45 ? 0.34 : 0.46;
+      const cashCutoff = world.player.nitro < world.player.maxNitro * 0.45 ? 0.44 : 0.62;
       pKind = rem < cashCutoff ? 'cash' : 'nitro';
     }
-    world.pickups.push({
-      id: world.nextEntityId++,
-      kind: pKind,
-      laneX: LANE_CENTERS[pLane],
-      worldY: spawnY + 40,
-      collected: false,
-      bobPhase: world.rng() * Math.PI * 2,
-    });
+    const laneX = LANE_CENTERS[pLane];
+    const billCount = pKind === 'cash' && world.rng() < 0.36 ? 3 : 1;
+    for (let b = 0; b < billCount; b++) {
+      world.pickups.push({
+        id: world.nextEntityId++,
+        kind: pKind,
+        laneX,
+        worldY: spawnY + 40 + b * 105,
+        collected: false,
+        bobPhase: world.rng() * Math.PI * 2 + b * 0.5,
+      });
+    }
   }
 }
 
@@ -1052,6 +1066,10 @@ export function stepEngine(
   const wantsBoost = input.nitro && p.nitro > 2 && !input.down;
   if (wantsBoost && !p.boosting) {
     sound.playBoost();
+    p.pickupEffects.push({ kind: 'boost', timer: 0, duration: 0.45 });
+    spawnBurst(world, p.laneX, p.worldY - 26, '#38BDF8', 10, 'spark', 0.95);
+    spawnBurst(world, p.laneX, p.worldY - 26, '#FFFFFF', 6, 'flame', 0.75);
+    world.shakeIntensity = Math.max(world.shakeIntensity, 3.2);
   }
   p.boosting = wantsBoost;
   if (p.boosting) {
@@ -1076,6 +1094,9 @@ export function stepEngine(
   const canDrift = p.airZ <= 0 && p.speed > 260;
   const wasDrifting = p.drifting;
   p.drifting = canDrift && input.drift && Math.abs(steer) > 0.1;
+  if (p.drifting && !wasDrifting) {
+    sound.playDriftStart();
+  }
 
   const lateralMax = (p.drifting ? 495 : 400) * spec.handling;
   const targetVx = steer * lateralMax;
@@ -1092,27 +1113,46 @@ export function stepEngine(
     p.driftCharge = Math.min(1.5, p.driftCharge + dt);
     const targetDriftAngle = steer * 0.36;
     p.driftAngle += (targetDriftAngle - p.driftAngle) * Math.min(1, dt * 10);
-    if (Math.random() < 0.65) {
-      const roadCx = getRoadCenterX(p.worldY, world.curve);
+    const roadCx = getRoadCenterX(p.worldY, world.curve);
+    const driftReady = p.driftCharge >= 0.45;
+    if (Math.random() < 0.85) {
+      for (const wheelSide of [-11, 11]) {
+        addParticle(world, {
+          x: roadCx + p.laneX + wheelSide,
+          y: p.worldY - 24,
+          vx: (Math.random() - 0.5) * 45 - steer * 35,
+          vy: -45 - Math.random() * 55,
+          size: 7.5 + Math.random() * 6,
+          color: driftReady ? 'rgba(167, 243, 208, 0.52)' : 'rgba(226, 232, 240, 0.5)',
+          life: 0.38,
+          maxLife: 0.38,
+          kind: 'smoke',
+        });
+      }
+    }
+    if (p.driftCharge >= 0.2 && Math.random() < 0.72) {
       addParticle(world, {
-        x: roadCx + p.laneX - 10,
+        x: roadCx + p.laneX + (Math.random() < 0.5 ? -13 : 13),
         y: p.worldY - 26,
-        vx: (Math.random() - 0.5) * 40,
-        vy: -40 - Math.random() * 50,
-        size: 7 + Math.random() * 6,
-        color: 'rgba(226, 232, 240, 0.45)',
-        life: 0.35,
-        maxLife: 0.35,
-        kind: 'smoke',
+        vx: (Math.random() - 0.5) * 140 - steer * 70,
+        vy: -90 - Math.random() * 90,
+        size: driftReady ? 3.4 + Math.random() * 2.4 : 2.5 + Math.random() * 1.8,
+        color: driftReady ? (Math.random() < 0.5 ? '#2DD4BF' : '#FDE047') : '#FB923C',
+        life: 0.24,
+        maxLife: 0.24,
+        kind: 'spark',
       });
     }
   } else {
     if (wasDrifting && p.driftCharge >= 0.45) {
-      // Drift release bonus + Street Drift traffic rule offense!
-      const cash = awardHaul(world, 150, true);
-      p.speed = Math.min(spec.topSpeed * 1.24, p.speed + 140);
+      // Drift release bonus + turbo audio/visual snap
+      const cash = awardHaul(world, 20, true);
+      p.speed = Math.min(spec.topSpeed * 1.24, p.speed + 145);
+      p.pickupEffects.push({ kind: 'boost', timer: 0, duration: 0.5 });
       addPopup(world, p.laneX, p.worldY + 35, `DRIFT +$${cash}`, '#5EEAD4');
-      sound.playNearMiss(world.score.combo);
+      spawnBurst(world, p.laneX, p.worldY - 20, '#2DD4BF', 12, 'spark', 1.0);
+      spawnBurst(world, p.laneX, p.worldY - 20, '#FDE047', 8, 'spark', 0.85);
+      sound.playDriftTurbo();
       commitOffense(world, 'STREET DRIFT!', 12, sound, false);
     }
     p.driftCharge = 0;
@@ -1121,9 +1161,8 @@ export function stepEngine(
 
   p.heading = (p.vx / 480) * 0.28 + p.driftAngle;
 
-  // Advance forward
+  // Advance forward (distance grows for leaderboard; money is earned via pickups & maneuvers!)
   p.worldY += p.speed * dt;
-  world.score.haul += dt * (p.speed / 28);
 
   // Traffic Rule Enforcement (Speeding, Wrong/Express Shoulder, Cool-down at 1 star)
   const isSpeeding = p.speed >= spec.topSpeed * 0.93 || p.boosting;
@@ -1198,7 +1237,7 @@ export function stepEngine(
       p.airVelZ = 0;
       world.shakeIntensity = Math.max(world.shakeIntensity, 5);
       spawnBurst(world, p.laneX, p.worldY - 10, '#FDE68A', 10, 'spark', 0.8);
-      const airBonus = awardHaul(world, 350, true);
+      const airBonus = awardHaul(world, 35, true);
       addPopup(world, p.laneX, p.worldY + 45, `AIRTIME +$${airBonus}`, '#FBBF24');
     }
   }
@@ -1284,18 +1323,20 @@ export function stepEngine(
     world.prevRightWheelWorld = null;
   }
 
-  // Nitro flame trail
+  // Attractive multi-color plasma Nitro flame trail
   if (p.boosting) {
-    for (let f = 0; f < 2; f++) {
+    for (let f = 0; f < 3; f++) {
+      const pipeX = f === 0 ? -9 : f === 1 ? 9 : (Math.random() < 0.5 ? -9 : 9);
+      const roll = Math.random();
       addParticle(world, {
-        x: playerWorldX + (f === 0 ? -9 : 9) + (Math.random() - 0.5) * 4,
-        y: p.worldY - 32,
-        vx: (Math.random() - 0.5) * 35,
-        vy: -140 - Math.random() * 120,
-        size: 5 + Math.random() * 5,
-        color: Math.random() < 0.5 ? '#FF5E7E' : '#38BDF8',
-        life: 0.18,
-        maxLife: 0.18,
+        x: playerWorldX + pipeX + (Math.random() - 0.5) * 5,
+        y: p.worldY - 34,
+        vx: (Math.random() - 0.5) * 45,
+        vy: -180 - Math.random() * 140,
+        size: roll < 0.25 ? 4 : 5.5 + Math.random() * 5,
+        color: roll < 0.25 ? '#FFFFFF' : roll < 0.65 ? '#38BDF8' : roll < 0.85 ? '#818CF8' : '#FF5E7E',
+        life: 0.22,
+        maxLife: 0.22,
         kind: 'flame',
       });
     }
@@ -1447,7 +1488,7 @@ export function stepEngine(
           world.score.wantedPoints = Math.max(0, world.score.wantedPoints - 4);
         }
       }
-      const cash = awardHaul(world, 200, true);
+      const cash = awardHaul(world, 15, true);
       if (p.health / Math.max(1, p.maxHealth) <= 0.45) {
         triggerPraiseOnce(world, 'low_health_dodge', 'Wow! Clutch Save!', 'wow', true);
       }
@@ -1465,7 +1506,7 @@ export function stepEngine(
         t.vx = (t.laneX >= p.laneX ? 1 : -1) * 420;
         t.vy = p.speed * 0.95;
         t.spinVel = (t.laneX >= p.laneX ? 1 : -1) * 11;
-        const cash = awardHaul(world, 150, false);
+        const cash = awardHaul(world, 15, false);
         world.shakeIntensity = Math.max(world.shakeIntensity, 7);
         sound.playCrash(true);
         spawnBurst(world, t.laneX, t.worldY, '#FACC15', 14, 'spark', 1.2);
@@ -1720,7 +1761,7 @@ export function stepEngine(
           c.vx = pushDir * 320;
           c.spinVel = pushDir * 8.5;
           world.score.copsWrecked++;
-          const cash = awardHaul(world, 600, true);
+          const cash = awardHaul(world, 40, true);
           sound.playCopWreck();
           spawnBurst(world, c.laneX, c.worldY, '#FF5E7E', 16, 'debris', 1.15);
           addPopup(world, c.laneX, c.worldY + 35, `TRAFFIC CRASH +$${cash}`, '#FFB347');
@@ -1773,7 +1814,7 @@ export function stepEngine(
         } else if (world.score.copsWrecked === 1) {
           triggerPraiseOnce(world, 'wreck1', 'Great Takedown!', 'great');
         }
-        const baseBounty = c.kind === 'army_car' ? 1800 : 1000;
+        const baseBounty = c.kind === 'army_car' ? 95 : 55;
         const cash = awardHaul(world, baseBounty, true);
         world.hitstopTimer = 0.048;
         world.shakeIntensity = isArmy ? 16 : 14;
@@ -1852,7 +1893,7 @@ export function stepEngine(
             cop.vx = dir * 340;
             cop.spinVel = dir * 9;
             world.score.copsWrecked++;
-            const cash = awardHaul(world, 650, true);
+            const cash = awardHaul(world, 45, true);
             sound.playCopWreck();
             spawnBurst(world, cop.laneX, cop.worldY, '#FF5E7E', 18, 'debris', 1.2);
             addPopup(world, cop.laneX, cop.worldY + 35, `COP CRASH +$${cash}`, '#FFB347');
@@ -1985,7 +2026,7 @@ export function stepEngine(
             '#EF4444'
           );
         } else if (distToPlayer < 220) {
-          const dodgeCash = awardHaul(world, 220, true);
+          const dodgeCash = awardHaul(world, 25, true);
           triggerPraiseOnce(world, 'bomb_dodge', 'Awesome Dodge! Pure Reflex!', 'awesome', true);
           addPopup(world, p.laneX, p.worldY + 42, `DODGED +$${dodgeCash}`, '#2DD4BF');
         }
@@ -2103,11 +2144,11 @@ export function stepEngine(
     }
     const dx = Math.abs(p.laneX - pk.laneX);
     const dy = Math.abs(p.worldY - pk.worldY);
-    if (dx < 34 && dy < 44) {
+    if (dx < 40 && dy < 50) {
       pk.collected = true;
       sound.playPickup(pk.kind);
       if (pk.kind === 'cash') {
-        const cash = awardHaul(world, 500, false);
+        const cash = awardHaul(world, 25, false);
         addPopup(world, pk.laneX, pk.worldY + 25, `+$${cash}`, '#34D399');
         spawnBurst(world, pk.laneX, pk.worldY, '#34D399', 8, 'cash', 0.7);
       } else if (pk.kind === 'nitro') {
@@ -2203,15 +2244,23 @@ function getCriminalTitle(world: EngineWorld): string {
 
 function buildRunSummary(world: EngineWorld, reason: EndReason): RunSummary {
   const finalHaul = Math.round(world.score.haul);
-  const isNewBest = saveBestScore(world.mode, finalHaul);
+  const distanceMeters = Math.round(world.player.worldY / PX_PER_METER);
+  const isNewBest = saveBestDistance(world.mode, distanceMeters);
   const killedBy =
     reason === 'BUSTED'
       ? `Busted by ${world.player.lastBusterBy}`
       : `Wrecked by ${world.player.lastDamageBy}`;
 
+  const beatTarget =
+    world.targetDistance !== null
+      ? distanceMeters > world.targetDistance
+      : world.targetScore !== null
+      ? finalHaul > world.targetScore
+      : null;
+
   return {
     haul: finalHaul,
-    distanceMeters: Math.round(world.player.worldY / PX_PER_METER),
+    distanceMeters,
     copsWrecked: world.score.copsWrecked,
     nearMisses: world.score.nearMisses,
     maxCombo: world.score.maxCombo,
@@ -2224,8 +2273,9 @@ function buildRunSummary(world: EngineWorld, reason: EndReason): RunSummary {
     reason,
     killedBy,
     titleEarned: getCriminalTitle(world),
-    beatTarget: world.targetScore !== null ? finalHaul > world.targetScore : null,
+    beatTarget,
     targetScore: world.targetScore,
+    targetDistance: world.targetDistance,
     isNewBest,
   };
 }
@@ -2454,6 +2504,7 @@ export function getHudSnapshot(world: EngineWorld, muted: boolean): HudSnapshot 
     blasting: world.blast.active,
     seed: world.seed,
     targetScore: world.targetScore,
+    targetDistance: world.targetDistance,
     muted,
   };
 }

@@ -4,15 +4,29 @@ export type GameMode = 'ENDLESS';
 
 export type ControlMode = 'SWIPE' | 'BUTTONS';
 
-export type CarId = 'cheetah' | 'banshee' | 'comet';
+export type CarId = 'cheetah' | 'banshee' | 'comet' | 'viper' | 'apex';
+
+export type SkinId =
+  | 'factory'
+  | 'sunset_flame'
+  | 'cyber_mint'
+  | 'midnight_stealth'
+  | 'gold_rush'
+  | 'arctic_chrome'
+  | 'toxic_lime'
+  | 'royal_violet';
+
+export type StripeStyle = 'single' | 'twin' | 'side';
 
 export interface CarSpec {
   id: CarId;
   name: string;
+  tagline: string;
+  price: number;
   bodyColor: string;
   accentColor: string;
   stripeColor: string;
-  topSpeed: number;     // internal px/s
+  topSpeed: number; // internal px/s
   displayTopMph: number;
   accel: number;
   handling: number;
@@ -21,9 +35,21 @@ export interface CarSpec {
   driftGrip: number;
 }
 
+export interface CarSkinSpec {
+  id: SkinId;
+  name: string;
+  price: number;
+  bodyColor: string;
+  stripeColor: string;
+  accentColor: string;
+  stripeStyle: StripeStyle;
+  underglow: string | null;
+}
+
 export interface ChallengeInfo {
   seed: number;
   targetScore?: number;
+  targetDistance?: number;
   challengerCar?: CarId;
   challengerName?: string;
 }
@@ -59,6 +85,7 @@ export interface HudSnapshot {
   blasting: boolean;
   seed: number;
   targetScore: number | null;
+  targetDistance: number | null;
   muted: boolean;
 }
 
@@ -81,5 +108,6 @@ export interface RunSummary {
   titleEarned: string;
   beatTarget: boolean | null;
   targetScore: number | null;
+  targetDistance: number | null;
   isNewBest: boolean;
 }

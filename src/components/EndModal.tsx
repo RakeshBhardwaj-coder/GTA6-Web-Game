@@ -25,6 +25,7 @@ import { RunSummary } from '../game/types';
 
 interface EndModalProps {
   summary: RunSummary;
+  walletMoney: number;
   entries: LeaderboardEntry[];
   leaderboardLoading: boolean;
   leaderboardError: string | null;
@@ -218,6 +219,7 @@ function getRunPraise(summary: RunSummary): {
 
 export const EndModal: React.FC<EndModalProps> = ({
   summary,
+  walletMoney,
   entries,
   leaderboardLoading,
   onPlayAgain,
@@ -326,9 +328,9 @@ export const EndModal: React.FC<EndModalProps> = ({
   const praise = useMemo(() => getRunPraise(effectiveSummary), [effectiveSummary]);
 
   const projectedRank = useMemo(() => {
-    const beaten = entries.filter((e) => e.haul > effectiveHaul).length;
+    const beaten = entries.filter((e) => e.distanceMeters > summary.distanceMeters).length;
     return beaten + 1;
-  }, [entries, effectiveHaul]);
+  }, [entries, summary.distanceMeters]);
 
   const savedDriverRank = useMemo(() => {
     if (!savedEntryId) return null;
@@ -378,11 +380,11 @@ export const EndModal: React.FC<EndModalProps> = ({
 
   const handleShare = async () => {
     const baseUrl = `${window.location.origin}${window.location.pathname}`;
-    const shareText = `I scored $${effectiveHaul.toLocaleString()} (Position #${displayRank}) in GTA6 Web Game by Rakesh Bhardwaj!`;
+    const shareText = `I drove ${summary.distanceMeters.toLocaleString()}m & collected $${effectiveHaul.toLocaleString()} (Rank #${displayRank}) in Super Car Racing!`;
     if (navigator.share) {
       try {
         await navigator.share({
-          title: 'GTA6 Web Game — by Rakesh Bhardwaj',
+          title: 'Super Car Racing',
           text: shareText,
           url: baseUrl,
         });
@@ -429,15 +431,15 @@ export const EndModal: React.FC<EndModalProps> = ({
       {/* Colorful Celebration Ribbons for 1st - 3rd Podium Finish */}
       {!leaderboardLoading && podiumRank && <CelebrationRibbons rank={podiumRank} />}
 
-      <div className="relative z-10 w-full max-w-md rounded-xl bg-[#131826] border border-white/12 p-4 sm:p-5 shadow-2xl my-auto text-center">
-        {/* 1. Top: Podium Crest (1st-3rd) & Gratitude Headline */}
+      <div className="relative z-10 w-full max-w-md rounded-2xl bg-[#131826] border border-white/12 p-4 sm:p-5 shadow-2xl my-auto text-center">
+        {/* 1. Podium Crest (1st-3rd) & Headline */}
         {!leaderboardLoading && podiumBannerConfig && (
           <div
-            className={`mb-2 mx-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-1 rounded-lg border animate-podium-pop ${podiumBannerConfig.bgClass}`}
+            className={`mb-2 mx-auto inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-lg border animate-podium-pop ${podiumBannerConfig.bgClass}`}
           >
-            <Award className="w-4 h-4 shrink-0" style={{ color: podiumBannerConfig.color }} />
+            <Award className="w-3.5 h-3.5 shrink-0" style={{ color: podiumBannerConfig.color }} />
             <span
-              className="font-display font-extrabold text-sm sm:text-base tracking-wide uppercase"
+              className="font-display font-extrabold text-xs sm:text-sm tracking-wide uppercase"
               style={{ color: podiumBannerConfig.color }}
             >
               {podiumBannerConfig.title}
@@ -452,85 +454,124 @@ export const EndModal: React.FC<EndModalProps> = ({
           {praise.headline}
         </div>
 
-        {/* 2. Score Rectangular Box */}
-        <div className="mt-2.5 rounded-lg bg-[#0B0D14]/85 border border-[#FFB347]/35 px-4 py-3 text-center">
-          <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-            Total Score
+        {/* 2. Unified Distance, Money Collected & Compact Run Stats */}
+        <div className="mt-2.5 rounded-xl bg-[#0B0D14]/85 border border-[#FFB347]/30 px-3 sm:px-4 pt-3 pb-2.5 text-center">
+          <div className="font-display font-extrabold text-4xl sm:text-5xl leading-none text-[#38BDF8] tabular-nums">
+            {summary.distanceMeters.toLocaleString()}m
           </div>
-          <div className="mt-0.5 font-display font-extrabold text-4xl sm:text-5xl leading-none text-[#FFB347] tabular-nums">
-            ${displayHaul.toLocaleString()}
+          <div className="mt-1 font-display font-bold text-base sm:text-lg text-[#34D399] tabular-nums">
+            +${displayHaul.toLocaleString()} Collection · Bank ${walletMoney.toLocaleString()}
           </div>
-          <div className="mt-1.5 flex flex-wrap items-center justify-center gap-2 text-xs font-medium">
+
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-1.5 text-xs font-medium">
             <span className="text-[#FCA5A5]">{summary.killedBy}</span>
             {summary.isNewBest && (
               <>
                 <span className="text-slate-500" aria-hidden="true">·</span>
-                <span className="text-[#FFB347] font-semibold">New Best</span>
+                <span className="text-[#FFB347] font-semibold">Best Distance</span>
               </>
             )}
             {bonusCoins > 0 && (
               <>
                 <span className="text-slate-500" aria-hidden="true">·</span>
                 <span className="text-[#34D399] font-semibold tabular-nums">
-                  +${bonusCoins.toLocaleString()} Added
+                  +${bonusCoins.toLocaleString()} Bonus
                 </span>
               </>
             )}
           </div>
+
+          <div className="mt-3 pt-2.5 border-t border-white/8 grid grid-cols-4 gap-1 text-center">
+            <div className="min-w-0">
+              <div className="flex items-center justify-center gap-0.5 text-[10px] font-semibold text-[#2DD4BF]">
+                <Hash className="w-3 h-3 shrink-0" />
+                <span className="truncate">Rank</span>
+              </div>
+              <div className="mt-0.5 font-display font-bold text-sm sm:text-base text-white tabular-nums">
+                #{displayRank}
+              </div>
+            </div>
+
+            <div className="min-w-0">
+              <div className="flex items-center justify-center gap-0.5 text-[10px] font-semibold text-[#38BDF8]">
+                <Gauge className="w-3 h-3 shrink-0" />
+                <span className="truncate">Dist</span>
+              </div>
+              <div className="mt-0.5 font-display font-bold text-sm sm:text-base text-white tabular-nums truncate">
+                {summary.distanceMeters.toLocaleString()}m
+              </div>
+            </div>
+
+            <div className="min-w-0">
+              <div className="flex items-center justify-center gap-0.5 text-[10px] font-semibold text-[#FF5E7E]">
+                <Flame className="w-3 h-3 shrink-0" />
+                <span className="truncate">Cops</span>
+              </div>
+              <div className="mt-0.5 font-display font-bold text-sm sm:text-base text-white tabular-nums">
+                {summary.copsWrecked}
+              </div>
+            </div>
+
+            <div className="min-w-0">
+              <div className="flex items-center justify-center gap-0.5 text-[10px] font-semibold text-[#FFB347]">
+                <Sparkles className="w-3 h-3 shrink-0" />
+                <span className="truncate">Misses</span>
+              </div>
+              <div className="mt-0.5 font-display font-bold text-sm sm:text-base text-white tabular-nums">
+                {summary.nearMisses}
+              </div>
+            </div>
+          </div>
         </div>
 
-        {/* 3. Four Clean Stat Boxes (Position, Distance, Cop Kills, Misses — Combo removed) */}
-        <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <div className="rounded-lg bg-[#0B0D14]/75 border border-white/10 px-2.5 py-2 flex flex-col items-center justify-center text-center">
-            <div className="flex items-center gap-1 text-[11px] font-semibold text-[#2DD4BF]">
-              <Hash className="w-3.5 h-3.5 shrink-0" />
-              <span>Position</span>
-            </div>
-            <div className="mt-0.5 font-display font-extrabold text-xl leading-tight text-white tabular-nums">
-              #{displayRank}
-            </div>
-          </div>
+        {/* 3. Main Action: Play Again */}
+        <button
+          type="button"
+          onClick={onPlayAgain}
+          className="mt-3 w-full flex items-center justify-center gap-2 py-3 px-5 rounded-xl bg-[#FF5E7E] hover:bg-[#FF7490] text-[#0B0D14] font-display font-extrabold text-lg tracking-wide transition-colors cursor-pointer shadow-md"
+        >
+          <RotateCcw className="w-4 h-4 shrink-0" />
+          <span>Play Again</span>
+        </button>
 
-          <div className="rounded-lg bg-[#0B0D14]/75 border border-white/10 px-2.5 py-2 flex flex-col items-center justify-center text-center">
-            <div className="flex items-center gap-1 text-[11px] font-semibold text-[#38BDF8]">
-              <Gauge className="w-3.5 h-3.5 shrink-0" />
-              <span>Distance</span>
-            </div>
-            <div className="mt-0.5 font-display font-extrabold text-xl leading-tight text-white tabular-nums">
-              {summary.distanceMeters.toLocaleString()}m
-            </div>
-          </div>
+        {/* 4. Optional Boosts: Revive & Bonus Coins */}
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            disabled={reviving || watchingBonusAd}
+            onClick={handleReviveClick}
+            className="min-w-0 flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-lg bg-[#38BDF8] hover:bg-[#7DD3FC] disabled:opacity-60 text-[#0B0D14] font-display font-extrabold text-xs sm:text-sm tracking-wide transition-colors cursor-pointer"
+          >
+            <Gift className="w-4 h-4 shrink-0" />
+            <span className="truncate">{reviving ? 'Loading...' : 'Revive (Ad)'}</span>
+          </button>
 
-          <div className="rounded-lg bg-[#0B0D14]/75 border border-white/10 px-2.5 py-2 flex flex-col items-center justify-center text-center">
-            <div className="flex items-center gap-1 text-[11px] font-semibold text-[#FF5E7E]">
-              <Flame className="w-3.5 h-3.5 shrink-0" />
-              <span>Cop Kills</span>
-            </div>
-            <div className="mt-0.5 font-display font-extrabold text-xl leading-tight text-white tabular-nums">
-              {summary.copsWrecked}
-            </div>
-          </div>
-
-          <div className="rounded-lg bg-[#0B0D14]/75 border border-white/10 px-2.5 py-2 flex flex-col items-center justify-center text-center">
-            <div className="flex items-center gap-1 text-[11px] font-semibold text-[#FFB347]">
-              <Sparkles className="w-3.5 h-3.5 shrink-0" />
-              <span>Misses</span>
-            </div>
-            <div className="mt-0.5 font-display font-extrabold text-xl leading-tight text-white tabular-nums">
-              {summary.nearMisses}
-            </div>
-          </div>
+          <button
+            type="button"
+            disabled={reviving || watchingBonusAd}
+            onClick={handleBonusCoinsClick}
+            className="min-w-0 flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-lg bg-[#FBBF24] hover:bg-[#FDE047] disabled:opacity-60 text-[#0B0D14] font-display font-extrabold text-xs sm:text-sm tracking-wide transition-colors cursor-pointer"
+          >
+            <Sparkles className="w-4 h-4 shrink-0" />
+            <span className="truncate">
+              {watchingBonusAd
+                ? 'Loading...'
+                : bonusCoins > 0
+                ? '+$500 More'
+                : '+$500 (Ad)'}
+            </span>
+          </button>
         </div>
 
-        {/* 4. Enter Player Name + Save Button Side-by-Side */}
-        <div className="mt-3 pt-3 border-t border-white/10">
+        {/* 5. Compact Save Score Row */}
+        <div className="mt-2.5">
           {savedEntryId ? (
-            <div className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#10B981]/14 border border-[#10B981]/35 text-xs sm:text-sm font-semibold text-[#34D399]">
-              <Check className="w-4 h-4 shrink-0" />
-              <span>
-                {existingDriverBest && existingDriverBest.haul > effectiveHaul
-                  ? `Saved! ${driverTag} holds Position #${displayRank} ($${existingDriverBest.haul.toLocaleString()})`
-                  : `Saved! ${driverTag} · Position #${displayRank}`}
+            <div className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#10B981]/14 border border-[#10B981]/35 text-xs font-semibold text-[#34D399] max-w-full">
+              <Check className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                {existingDriverBest && existingDriverBest.distanceMeters > summary.distanceMeters
+                  ? `Saved · ${driverTag} #${displayRank}`
+                  : `Saved! ${driverTag} · #${displayRank}`}
               </span>
             </div>
           ) : (
@@ -548,95 +589,62 @@ export const EndModal: React.FC<EndModalProps> = ({
                 maxLength={DRIVER_NAME_MAX}
                 onChange={(e) => setDriverTag(e.target.value)}
                 placeholder="Player name"
-                className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-[#0B0D14] border border-white/15 focus:border-[#FFB347] focus:outline-none text-sm text-white placeholder:text-slate-500"
+                className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-[#0B0D14] border border-white/15 focus:border-[#FFB347] focus:outline-none text-xs sm:text-sm text-white placeholder:text-slate-500"
               />
               <button
                 type="submit"
                 disabled={savingScore}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#FFB347] hover:bg-[#FFC266] disabled:opacity-60 text-[#0B0D14] font-bold text-sm transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#FFB347] hover:bg-[#FFC266] disabled:opacity-60 text-[#0B0D14] font-bold text-xs sm:text-sm transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
-                <Trophy className="w-4 h-4" />
+                <Trophy className="w-3.5 h-3.5 shrink-0" />
                 <span>{savingScore ? 'Saving...' : 'Save'}</span>
               </button>
             </form>
           )}
 
           {saveError && (
-            <p className="mt-1.5 text-xs text-[#FCA5A5]">{saveError}</p>
+            <p className="mt-1 text-xs text-[#FCA5A5]">{saveError}</p>
           )}
         </div>
 
-        {/* 5. Below: 2 Boxes (Watch Ad +$500 & Revive) */}
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            disabled={reviving || watchingBonusAd}
-            onClick={handleBonusCoinsClick}
-            className="flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-lg bg-[#FBBF24] hover:bg-[#FDE047] disabled:opacity-60 text-[#0B0D14] font-display font-extrabold text-sm sm:text-base tracking-wide transition-colors cursor-pointer shadow-md whitespace-nowrap"
-          >
-            <Sparkles className="w-4 h-4 shrink-0" />
-            <span>
-              {watchingBonusAd
-                ? 'Loading Ad...'
-                : bonusCoins > 0
-                ? `+$${bonusCoins} Added (+$500)`
-                : 'Watch Ad +$500'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            disabled={reviving || watchingBonusAd}
-            onClick={handleReviveClick}
-            className="flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-lg bg-[#38BDF8] hover:bg-[#7DD3FC] disabled:opacity-60 text-[#0B0D14] font-display font-extrabold text-sm sm:text-base tracking-wide transition-colors cursor-pointer shadow-md whitespace-nowrap"
-          >
-            <Gift className="w-4 h-4 shrink-0" />
-            <span>{reviving ? 'Loading Ad...' : 'Revive'}</span>
-          </button>
-        </div>
-
-        {/* 6. Below: Play Again Button */}
-        <button
-          type="button"
-          onClick={onPlayAgain}
-          className="mt-2.5 w-full flex items-center justify-center gap-2 py-2.5 px-5 rounded-lg bg-[#FF5E7E] hover:bg-[#FF7490] text-[#0B0D14] font-display font-extrabold text-lg tracking-wide transition-colors cursor-pointer shadow-md whitespace-nowrap"
-        >
-          <RotateCcw className="w-4 h-4" />
-          <span>Play Again</span>
-        </button>
-
-        {/* 7. Below: 3 Boxes (Leaderboard with icon, Share with icon, Main Menu with icon) */}
-        <div className="mt-2.5 grid grid-cols-3 gap-2">
+        {/* 6. Responsive Bottom Icon Bar: Leaderboard, Share, Main Menu */}
+        <div className="mt-2.5 pt-2.5 border-t border-white/10 grid grid-cols-3 gap-2">
           <button
             type="button"
             onClick={onOpenLeaderboard}
-            className="flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-lg bg-[#0B0D14]/80 hover:bg-[#1B2236] border border-white/15 text-[#FFB347] font-semibold text-xs sm:text-sm transition-colors cursor-pointer whitespace-nowrap"
+            aria-label="Leaderboard"
+            title="Leaderboard"
+            className="min-w-0 w-full flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 py-2 sm:py-2.5 px-1.5 sm:px-2.5 rounded-lg bg-[#0B0D14]/80 hover:bg-[#1B2236] border border-white/15 text-[#FFB347] font-semibold text-[10px] sm:text-sm leading-tight transition-colors cursor-pointer"
           >
             <Crown className="w-4 h-4 shrink-0" />
-            <span>Leaderboard</span>
+            <span className="max-w-full truncate">Leaderboard</span>
           </button>
 
           <button
             type="button"
             onClick={handleShare}
-            className="flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-lg bg-[#2DD4BF]/18 hover:bg-[#2DD4BF]/28 border border-[#2DD4BF]/40 text-[#2DD4BF] font-semibold text-xs sm:text-sm transition-colors cursor-pointer whitespace-nowrap"
+            aria-label={copiedShare ? 'Copied' : 'Share'}
+            title="Share"
+            className="min-w-0 w-full flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 py-2 sm:py-2.5 px-1.5 sm:px-2.5 rounded-lg bg-[#2DD4BF]/18 hover:bg-[#2DD4BF]/28 border border-[#2DD4BF]/40 text-[#2DD4BF] font-semibold text-[10px] sm:text-sm leading-tight transition-colors cursor-pointer"
           >
             {copiedShare ? <Check className="w-4 h-4 shrink-0" /> : <Share2 className="w-4 h-4 shrink-0" />}
-            <span>{copiedShare ? 'Copied' : 'Share'}</span>
+            <span className="max-w-full truncate">{copiedShare ? 'Copied' : 'Share'}</span>
           </button>
 
           <button
             type="button"
             onClick={onBackToTitle}
-            className="flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-lg bg-white/8 hover:bg-white/14 border border-white/12 text-slate-200 font-semibold text-xs sm:text-sm transition-colors cursor-pointer whitespace-nowrap"
+            aria-label="Main Menu"
+            title="Main Menu"
+            className="min-w-0 w-full flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 py-2 sm:py-2.5 px-1.5 sm:px-2.5 rounded-lg bg-white/8 hover:bg-white/14 border border-white/12 text-slate-200 font-semibold text-[10px] sm:text-sm leading-tight transition-colors cursor-pointer"
           >
             <Home className="w-4 h-4 shrink-0" />
-            <span>Main Menu</span>
+            <span className="max-w-full truncate">Menu</span>
           </button>
         </div>
 
-        <p className="mt-3 text-[11px] text-slate-400">
-          © 2026 Rakesh Bhardwaj · All Rights Reserved
+        <p className="mt-2.5 text-[10px] text-slate-500">
+          Super Car Racing · v1.2.0
         </p>
       </div>
     </div>

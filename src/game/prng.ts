@@ -1,3 +1,4 @@
+import { isValidCarId } from './cars';
 import { CarId, ChallengeInfo } from './types';
 
 export function createRng(seed: number): () => number {
@@ -24,15 +25,20 @@ export function parseChallengeFromUrl(): ChallengeInfo | null {
 
     const targetParam = params.get('target');
     const targetScore = targetParam ? parseInt(targetParam, 10) : undefined;
-    const carParam = params.get('car') as CarId | null;
-    const validCars: CarId[] = ['cheetah', 'banshee', 'comet'];
-    const challengerCar = carParam && validCars.includes(carParam) ? carParam : undefined;
+    const distParam = params.get('dist');
+    const targetDistance = distParam ? parseInt(distParam, 10) : undefined;
+    const carParam = params.get('car');
+    const challengerCar = carParam && isValidCarId(carParam) ? carParam : undefined;
     const challengerName = params.get('rival') || undefined;
 
     return {
       seed,
       targetScore:
         targetScore && Number.isFinite(targetScore) && targetScore > 0 ? targetScore : undefined,
+      targetDistance:
+        targetDistance && Number.isFinite(targetDistance) && targetDistance > 0
+          ? targetDistance
+          : undefined,
       challengerCar,
       challengerName,
     };

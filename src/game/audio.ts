@@ -9,7 +9,11 @@ export class SoundEngine {
   private engineGain: GainNode | null = null;
   private engineFilter: BiquadFilterNode | null = null;
   private tireNoiseNode: AudioBufferSourceNode | null = null;
+  private tireFilter: BiquadFilterNode | null = null;
   private tireGain: GainNode | null = null;
+  private nitroNoiseNode: AudioBufferSourceNode | null = null;
+  private nitroFilter: BiquadFilterNode | null = null;
+  private nitroGain: GainNode | null = null;
   private sirenOsc: OscillatorNode | null = null;
   private sirenGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
@@ -112,24 +116,42 @@ export class SoundEngine {
       this.engineGain.connect(this.masterGain);
       this.engineOsc.start();
 
-      // Tire screech loop
+      // Tire screech loop (modulated bandpass for dynamic drift feel)
       if (this.noiseBuffer) {
         this.tireNoiseNode = ctx.createBufferSource();
         this.tireNoiseNode.buffer = this.noiseBuffer;
         this.tireNoiseNode.loop = true;
 
-        const tireFilter = ctx.createBiquadFilter();
-        tireFilter.type = 'bandpass';
-        tireFilter.frequency.value = 1450;
-        tireFilter.Q.value = 4.5;
+        this.tireFilter = ctx.createBiquadFilter();
+        this.tireFilter.type = 'bandpass';
+        this.tireFilter.frequency.value = 1450;
+        this.tireFilter.Q.value = 4.2;
 
         this.tireGain = ctx.createGain();
         this.tireGain.gain.value = 0.0;
 
-        this.tireNoiseNode.connect(tireFilter);
-        tireFilter.connect(this.tireGain);
+        this.tireNoiseNode.connect(this.tireFilter);
+        this.tireFilter.connect(this.tireGain);
         this.tireGain.connect(this.masterGain);
         this.tireNoiseNode.start();
+
+        // Nitro afterburner jet thruster loop
+        this.nitroNoiseNode = ctx.createBufferSource();
+        this.nitroNoiseNode.buffer = this.noiseBuffer;
+        this.nitroNoiseNode.loop = true;
+
+        this.nitroFilter = ctx.createBiquadFilter();
+        this.nitroFilter.type = 'bandpass';
+        this.nitroFilter.frequency.value = 640;
+        this.nitroFilter.Q.value = 1.4;
+
+        this.nitroGain = ctx.createGain();
+        this.nitroGain.gain.value = 0.0;
+
+        this.nitroNoiseNode.connect(this.nitroFilter);
+        this.nitroFilter.connect(this.nitroGain);
+        this.nitroGain.connect(this.masterGain);
+        this.nitroNoiseNode.start();
       }
 
       // Subtle distant siren loop
@@ -392,9 +414,18 @@ export class SoundEngine {
       this.musicFilter.frequency.setTargetAtTime(musicCutoff, now, 0.15);
     }
 
-    if (this.tireGain) {
-      const screech = params.drifting && !params.airborne ? 0.045 * Math.max(0.3, params.speedNorm) : 0;
+    if (this.tireGain && this.tireFilter) {
+      const screech = params.drifting && !params.airborne ? 0.068 * Math.max(0.35, params.speedNorm) : 0;
+      const tirePitch = 1150 + params.speedNorm * 580 + Math.sin(params.time * 18) * 90;
+      this.tireFilter.frequency.setTargetAtTime(tirePitch, now, 0.05);
       this.tireGain.gain.setTargetAtTime(screech, now, 0.04);
+    }
+
+    if (this.nitroGain && this.nitroFilter) {
+      const jetVol = params.boosting ? 0.095 : 0;
+      const jetCutoff = params.boosting ? 880 + params.speedNorm * 540 : 420;
+      this.nitroFilter.frequency.setTargetAtTime(jetCutoff, now, 0.06);
+      this.nitroGain.gain.setTargetAtTime(jetVol, now, 0.05);
     }
 
     if (this.sirenOsc && this.sirenGain) {
@@ -415,6 +446,7 @@ export class SoundEngine {
     try {
       this.engineOsc?.stop();
       this.tireNoiseNode?.stop();
+      this.nitroNoiseNode?.stop();
       this.sirenOsc?.stop();
     } catch {
       // already stopped
@@ -423,7 +455,11 @@ export class SoundEngine {
     this.engineGain = null;
     this.engineFilter = null;
     this.tireNoiseNode = null;
+    this.tireFilter = null;
     this.tireGain = null;
+    this.nitroNoiseNode = null;
+    this.nitroFilter = null;
+    this.nitroGain = null;
     this.sirenOsc = null;
     this.sirenGain = null;
   }
@@ -483,17 +519,141 @@ export class SoundEngine {
     if (!ctx || !this.masterGain) return;
     const now = ctx.currentTime;
 
+    // 1. Plasma turbine upward sweep
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(110, now);
-    osc.frequency.exponentialRampToValueAtTime(340, now + 0.18);
-    gain.gain.setValueAtTime(0.15, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+    osc.frequency.setValueAtTime(95, now);
+    osc.frequency.exponentialRampToValueAtTime(460, now + 0.22);
+    gain.gain.setValueAtTime(0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
     osc.connect(gain);
     gain.connect(this.masterGain);
     osc.start(now);
-    osc.stop(now + 0.26);
+    osc.stop(now + 0.34);
+
+    // 2. Deep thruster sub-kick
+    const sub = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(145, now);
+    sub.frequency.exponentialRampToValueAtTime(48, now + 0.24);
+    subGain.gain.setValueAtTime(0.24, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    sub.connect(subGain);
+    subGain.connect(this.masterGain);
+    sub.start(now);
+    sub.stop(now + 0.3);
+
+    // 3. Sweeping jet-ignition whoosh noise
+    if (this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(520, now);
+      bp.frequency.exponentialRampToValueAtTime(2800, now + 0.26);
+      bp.Q.value = 1.8;
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.2, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+      src.connect(bp);
+      bp.connect(nGain);
+      nGain.connect(this.masterGain);
+      src.start(now);
+      src.stop(now + 0.34);
+    }
+
+    // 4. Electric shimmer accent
+    const shimmer = ctx.createOscillator();
+    const shGain = ctx.createGain();
+    shimmer.type = 'triangle';
+    shimmer.frequency.setValueAtTime(659.25, now + 0.03);
+    shimmer.frequency.exponentialRampToValueAtTime(1174.66, now + 0.18);
+    shGain.gain.setValueAtTime(0.09, now + 0.03);
+    shGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    shimmer.connect(shGain);
+    shGain.connect(this.masterGain);
+    shimmer.start(now + 0.03);
+    shimmer.stop(now + 0.26);
+  }
+
+  public playDriftStart(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+    const now = ctx.currentTime;
+
+    // Crisp rubber tire bite chirp
+    if (this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1650, now);
+      bp.frequency.exponentialRampToValueAtTime(1150, now + 0.12);
+      bp.Q.value = 5.0;
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.14, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      src.connect(bp);
+      bp.connect(nGain);
+      nGain.connect(this.masterGain);
+      src.start(now);
+      src.stop(now + 0.15);
+    }
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(760, now + 0.08);
+    gain.gain.setValueAtTime(0.075, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.12);
+  }
+
+  public playDriftTurbo(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+    const now = ctx.currentTime;
+
+    // Turbo blow-off valve hiss + snap
+    if (this.noiseBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'bandpass';
+      hp.frequency.setValueAtTime(2900, now);
+      hp.frequency.exponentialRampToValueAtTime(1100, now + 0.22);
+      hp.Q.value = 2.4;
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.17, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      src.connect(hp);
+      hp.connect(nGain);
+      nGain.connect(this.masterGain);
+      src.start(now);
+      src.stop(now + 0.26);
+    }
+
+    // Rising twin-tone turbo release chime
+    [523.25, 783.99, 1046.5].forEach((freq, idx) => {
+      if (!this.masterGain) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      const t = now + idx * 0.036;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.11, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.2);
+    });
   }
 
   public playCrash(heavy: boolean): void {

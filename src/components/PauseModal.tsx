@@ -1,5 +1,15 @@
 import React from 'react';
-import { Play, RotateCcw, Volume2, VolumeX, Home, Hand, Gamepad2 } from 'lucide-react';
+import {
+  Play,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+  Home,
+  Hand,
+  Gamepad2,
+  Pause,
+  Gauge,
+} from 'lucide-react';
 import { ControlMode } from '../game/types';
 
 interface PauseModalProps {
@@ -24,28 +34,48 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   onQuit,
 }) => {
   return (
-    <div className="fixed inset-0 z-30 flex flex-col items-center bg-[#0B0D14]/82 p-4 overflow-y-auto touch-pan-y text-center">
-      <div className="w-full max-w-sm rounded-xl bg-[#131826] border border-white/12 p-6 shadow-2xl my-auto text-center">
-        <h2 className="font-display font-extrabold text-3xl text-white tracking-wide">
-          Paused
-        </h2>
+    <div
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0B0D14]/88 p-4 overflow-y-auto touch-pan-y text-center animate-fade-in select-none"
+      onPointerDown={(e) => e.stopPropagation()}
+      onPointerUp={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {/* Glow Backdrop Accent */}
+      <div
+        className="pointer-events-none absolute w-72 h-72 rounded-full bg-[#FF5E7E]/10 blur-3xl"
+        aria-hidden="true"
+      />
 
-        <div className="mt-6 flex flex-col gap-2.5">
+      <div className="relative z-10 w-full max-w-sm rounded-2xl bg-[#131826] border border-white/15 p-5 sm:p-6 shadow-[0_12px_48px_rgba(0,0,0,0.85)] my-auto text-center">
+        {/* Header Badge */}
+        <div className="mx-auto w-12 h-12 rounded-2xl bg-gradient-to-br from-[#FF5E7E]/25 to-[#FFB347]/25 border border-[#FF5E7E]/50 flex items-center justify-center text-[#FF5E7E] mb-3 shadow-[0_0_20px_rgba(255,94,126,0.3)]">
+          <Pause className="w-6 h-6 fill-current" />
+        </div>
+
+        <h2 className="font-display italic font-extrabold text-3xl sm:text-4xl text-transparent bg-clip-text bg-gradient-to-r from-white via-[#FFB347] to-[#FF5E7E] tracking-wide">
+          GAME PAUSED
+        </h2>
+        <p className="mt-1 text-xs text-slate-400">
+          Take a breather or adjust your racing settings
+        </p>
+
+        {/* Fancy Action Buttons Grid */}
+        <div className="mt-5 flex flex-col gap-2.5">
           <button
             type="button"
             onClick={onResume}
-            className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-[#FF5E7E] hover:bg-[#FF7490] text-[#0B0D14] font-semibold text-sm transition-colors cursor-pointer"
+            className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#FF5E7E] hover:bg-[#FF7490] text-[#0B0D14] font-display font-extrabold text-base tracking-wide transition-all cursor-pointer shadow-[0_4px_16px_rgba(255,94,126,0.35)] active:scale-98"
           >
-            <Play className="w-4 h-4 fill-current" />
-            <span>Resume</span>
+            <Play className="w-4 h-4 fill-current shrink-0" />
+            <span>Resume Race</span>
           </button>
 
           <button
             type="button"
             onClick={onRestart}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold text-sm transition-colors cursor-pointer"
+            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/12 text-white font-display font-bold text-sm tracking-wide transition-all cursor-pointer active:scale-98"
           >
-            <RotateCcw className="w-4 h-4" />
+            <RotateCcw className="w-4 h-4 shrink-0 text-[#38BDF8]" />
             <span>Restart Run</span>
           </button>
 
@@ -53,15 +83,15 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             <button
               type="button"
               onClick={onToggleControlMode}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#2DD4BF]/12 hover:bg-[#2DD4BF]/20 border border-[#2DD4BF]/35 text-[#2DD4BF] font-semibold text-sm transition-colors cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#2DD4BF]/15 hover:bg-[#2DD4BF]/25 border border-[#2DD4BF]/40 text-[#2DD4BF] font-display font-bold text-sm tracking-wide transition-all cursor-pointer active:scale-98"
             >
               {controlMode === 'SWIPE' ? (
-                <Hand className="w-4 h-4" />
+                <Hand className="w-4 h-4 shrink-0" />
               ) : (
-                <Gamepad2 className="w-4 h-4" />
+                <Gamepad2 className="w-4 h-4 shrink-0" />
               )}
               <span>
-                Mobile Controls: {controlMode === 'SWIPE' ? 'Swipe' : 'Buttons'}
+                Controls: {controlMode === 'SWIPE' ? 'Swipe & Drag' : 'On-Screen Buttons'}
               </span>
             </button>
           )}
@@ -69,27 +99,30 @@ export const PauseModal: React.FC<PauseModalProps> = ({
           <button
             type="button"
             onClick={onToggleMute}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 font-medium text-sm transition-colors cursor-pointer"
+            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-slate-200 font-medium text-sm transition-all cursor-pointer active:scale-98"
           >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            {muted ? (
+              <VolumeX className="w-4 h-4 shrink-0 text-[#FCA5A5]" />
+            ) : (
+              <Volume2 className="w-4 h-4 shrink-0 text-[#34D399]" />
+            )}
             <span>{muted ? 'Unmute Audio' : 'Mute Audio'}</span>
           </button>
-
-
 
           <button
             type="button"
             onClick={onQuit}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-white/10 hover:border-white/25 text-slate-300 hover:text-white font-medium text-sm transition-colors cursor-pointer"
+            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/8 text-slate-300 hover:text-white font-medium text-sm transition-all cursor-pointer active:scale-98"
           >
-            <Home className="w-4 h-4" />
-            <span>Back to Title</span>
+            <Home className="w-4 h-4 shrink-0 text-slate-400" />
+            <span>Main Menu</span>
           </button>
         </div>
 
-        <p className="mt-4 text-[11px] text-slate-500">
-          GTA6 Web Game · © 2026 Rakesh Bhardwaj
-        </p>
+        <div className="mt-4 pt-3 border-t border-white/8 flex items-center justify-between text-[11px] text-slate-500 font-mono-num">
+          <span>Super Car Racing</span>
+          <span className="text-[#FFB347] font-semibold">v1.2.0</span>
+        </div>
       </div>
     </div>
   );

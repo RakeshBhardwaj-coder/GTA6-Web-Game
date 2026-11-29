@@ -1,9 +1,8 @@
 {
-  "name": "gta6-web-game-rakesh-bhardwaj",
+  "name": "super-car-racing",
   "private": true,
-  "version": "1.0.0",
-  "description": "GTA6 Web Game — 2D arcade chase game by Rakesh Bhardwaj",
-  "author": "Rakesh Bhardwaj",
+  "version": "1.2.0",
+  "description": "Super Car Racing — 2D arcade highway chase game",
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {

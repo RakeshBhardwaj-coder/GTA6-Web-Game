@@ -1,4 +1,4 @@
-import { CARS } from './cars';
+import { resolveCarAppearance } from './cars';
 import {
   CopCar,
   EngineWorld,
@@ -10,6 +10,7 @@ import {
   SeaBoat,
   TrafficCar,
 } from './engine';
+import { StripeStyle } from './types';
 
 export function renderWorld(
   ctx: CanvasRenderingContext2D,
@@ -18,7 +19,7 @@ export function renderWorld(
   height: number
 ): void {
   const p = world.player;
-  const spec = CARS[world.carId];
+  const appearance = resolveCarAppearance(world.carId, world.skinId);
 
   // Responsive scale: fit road cleanly on narrow mobile, expansive scenic view on desktop
   const minDim = Math.min(width, height);
@@ -342,17 +343,83 @@ export function renderWorld(
 
   const isWreckedBlast =
     (world.blast.active || world.finished) && world.blast.reason === 'WRECKED';
+
+  // Skin Neon Underglow on road
+  if (appearance.underglow && !isWreckedBlast && p.hitFlash <= 0) {
+    ctx.save();
+    ctx.shadowColor = appearance.underglow;
+    ctx.shadowBlur = 22;
+    ctx.fillStyle = appearance.underglow;
+    ctx.globalAlpha = 0.28 + 0.08 * Math.sin(world.time * 8);
+    roundRect(ctx, -18, -32, 36, 64, 11);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Drift glowing tire arcs, taillight neon ribbons & rear charge meter
+  if (p.drifting && !isWreckedBlast) {
+    const charged = p.driftCharge >= 0.45;
+    const driftColor = charged ? '#2DD4BF' : '#FB923C';
+    const chargeProgress = Math.min(1, p.driftCharge / 0.45);
+    const swayDir = Math.abs(p.heading) > 0.02 ? Math.sign(p.heading) : 1;
+
+    ctx.save();
+    // Rear tire glowing friction halos
+    const tirePulse = 0.7 + 0.3 * Math.sin(world.time * 28);
+    ctx.fillStyle = charged
+      ? `rgba(45, 212, 191, ${0.42 * tirePulse})`
+      : `rgba(251, 146, 60, ${0.38 * tirePulse})`;
+    ctx.beginPath();
+    ctx.arc(-16.5, 19, 8.5, 0, Math.PI * 2);
+    ctx.arc(16.5, 19, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Curved taillight neon drift ribbons trailing rearward
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = charged ? 'rgba(45, 212, 191, 0.78)' : 'rgba(255, 46, 84, 0.78)';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(-11, 32);
+    ctx.quadraticCurveTo(-15 - swayDir * 7, 52, -19 - swayDir * 14, 72);
+    ctx.moveTo(11, 32);
+    ctx.quadraticCurveTo(15 - swayDir * 7, 52, 19 - swayDir * 14, 72);
+    ctx.stroke();
+
+    // Rear drift-charge arc indicator behind bumper
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 34, 16, 0.18 * Math.PI, 0.82 * Math.PI);
+    ctx.stroke();
+
+    ctx.strokeStyle = driftColor;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(
+      0,
+      34,
+      16,
+      0.18 * Math.PI,
+      (0.18 + 0.64 * chargeProgress) * Math.PI
+    );
+    ctx.stroke();
+    ctx.restore();
+  }
+
   drawTopDownSportsCar(
     ctx,
     p.hitFlash > 0
       ? '#FFFFFF'
       : isWreckedBlast
       ? '#334155'
-      : spec.bodyColor,
-    isWreckedBlast ? '#1E293B' : spec.stripeColor,
-    isWreckedBlast ? '#F97316' : spec.accentColor,
+      : appearance.bodyColor,
+    isWreckedBlast ? '#1E293B' : appearance.stripeColor,
+    isWreckedBlast ? '#F97316' : appearance.accentColor,
+    appearance.stripeStyle,
     p.boosting,
-    p.drifting
+    p.drifting,
+    p.driftCharge >= 0.45,
+    world.time
   );
   ctx.restore();
 
@@ -614,17 +681,23 @@ export function renderWorld(
     ctx.restore();
   }
 
-  // 13. Subtle speed lines when Nitro boosting
+  // 13. High-velocity electric cyan & white speed lines when Nitro boosting
   if (p.boosting) {
     ctx.save();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-    ctx.lineWidth = 1.5;
-    for (let i = 0; i < 12; i++) {
-      const lx = ((i * 137 + Math.floor(world.time * 60) * 19) % width);
-      const ly = ((i * 211 + world.time * 1800) % height);
+    for (let i = 0; i < 20; i++) {
+      const lx = ((i * 137 + Math.floor(world.time * 75) * 23) % width);
+      const ly = ((i * 193 + world.time * 2400) % height);
+      const len = 48 + (i % 4) * 26;
+      const isCyan = i % 2 === 0;
+      const grad = ctx.createLinearGradient(lx, ly, lx, ly + len);
+      grad.addColorStop(0, isCyan ? 'rgba(56, 189, 248, 0)' : 'rgba(255, 255, 255, 0)');
+      grad.addColorStop(0.5, isCyan ? 'rgba(56, 189, 248, 0.34)' : 'rgba(224, 242, 254, 0.28)');
+      grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = isCyan ? 2.2 : 1.5;
       ctx.beginPath();
       ctx.moveTo(lx, ly);
-      ctx.lineTo(lx, ly + 48);
+      ctx.lineTo(lx, ly + len);
       ctx.stroke();
     }
     ctx.restore();
@@ -707,14 +780,31 @@ function drawDistrictBackdrop(
     grad.addColorStop(0.5, '#0E7490');
     grad.addColorStop(1, '#0F766E');
   } else {
-    // Downtown Vice Expressway: coastal midnight bay on left, neon city skyline on right
-    grad.addColorStop(0, '#092B47');
-    grad.addColorStop(0.4, '#0D253E');
-    grad.addColorStop(0.54, '#131626');
-    grad.addColorStop(1, '#261729');
+    // Gorgeous Neon Night City Expressway: Deep midnight blue and vibrant magenta/cyan skyline glow
+    grad.addColorStop(0, '#050B14');
+    grad.addColorStop(0.4, '#0A1128');
+    grad.addColorStop(0.54, '#150A21');
+    grad.addColorStop(1, '#2E0F2B');
   }
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, height);
+
+  // Starry night speckles in District 2 (Night)
+  if (district === 2) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+    const starSeed = Math.floor(world.player.worldY * 0.001);
+    for (let s = 0; s < 18; s++) {
+      const sx = ((s * 197 + starSeed * 53) % width);
+      const sy = ((s * 113 + starSeed * 37) % (height * 0.45));
+      const r = (s % 3 === 0 ? 1.5 : 1);
+      ctx.globalAlpha = 0.35 + 0.4 * Math.sin(world.time * 4 + s);
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 
   // Subtle animated ocean shimmer lines across all districts (left ocean/bay + right in District 1)
   ctx.save();
@@ -1027,9 +1117,37 @@ function drawTopDownSportsCar(
   bodyColor: string,
   stripeColor: string,
   accentColor: string,
+  stripeStyle: StripeStyle,
   boosting: boolean,
-  drifting: boolean
+  drifting: boolean,
+  driftCharged: boolean,
+  time: number
 ): void {
+  // Aerodynamic slipstream arcs around front fenders when Nitro boosting
+  if (boosting) {
+    const pulse = 0.65 + 0.35 * Math.sin(time * 32);
+    ctx.save();
+    ctx.strokeStyle = `rgba(56, 189, 248, ${0.55 * pulse})`;
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-14, -36);
+    ctx.quadraticCurveTo(-26, -12, -23, 30);
+    ctx.moveTo(14, -36);
+    ctx.quadraticCurveTo(26, -12, 23, 30);
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(224, 242, 254, ${0.42 * pulse})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-9, -40);
+    ctx.quadraticCurveTo(-20, -20, -19, 8);
+    ctx.moveTo(9, -40);
+    ctx.quadraticCurveTo(20, -20, 19, 8);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // Wheels
   ctx.fillStyle = '#0F172A';
   roundRect(ctx, -19, -24, 5, 13, 2);
@@ -1046,9 +1164,18 @@ function drawTopDownSportsCar(
   roundRect(ctx, -17, -33, 34, 66, 9);
   ctx.fill();
 
-  // Center racing stripe
+  // Racing stripe pattern
   ctx.fillStyle = stripeColor;
-  ctx.fillRect(-3.5, -32, 7, 64);
+  if (stripeStyle === 'twin') {
+    ctx.fillRect(-6.5, -32, 4.5, 64);
+    ctx.fillRect(2, -32, 4.5, 64);
+  } else if (stripeStyle === 'side') {
+    ctx.fillRect(-15.5, -26, 3.2, 52);
+    ctx.fillRect(12.3, -26, 3.2, 52);
+    ctx.fillRect(-2, -32, 4, 64);
+  } else {
+    ctx.fillRect(-3.5, -32, 7, 64);
+  }
 
   // Hood intakes / accents
   ctx.fillStyle = accentColor;
@@ -1076,21 +1203,57 @@ function drawTopDownSportsCar(
   ctx.fillRect(7, -33, 7, 3);
 
   // Taillights
-  ctx.fillStyle = drifting ? '#FF2E54' : '#EF4444';
+  ctx.fillStyle = drifting ? (driftCharged ? '#2DD4BF' : '#FF2E54') : '#EF4444';
   ctx.fillRect(-14, 30, 8, 3);
   ctx.fillRect(6, 30, 8, 3);
 
-  // Exhaust flames when boosting
+  // Multi-layer Plasma Jet Afterburner Flames & Mach Shock Diamonds when boosting
   if (boosting) {
-    ctx.fillStyle = '#38BDF8';
-    ctx.beginPath();
-    ctx.moveTo(-11, 33);
-    ctx.lineTo(-8, 52 + Math.random() * 12);
-    ctx.lineTo(-5, 33);
-    ctx.moveTo(5, 33);
-    ctx.lineTo(8, 52 + Math.random() * 12);
-    ctx.lineTo(11, 33);
-    ctx.fill();
+    const flameLen = 30 + Math.sin(time * 55) * 6 + Math.random() * 10;
+    const exhaustXs = [-8, 8];
+    for (let i = 0; i < exhaustXs.length; i++) {
+      const ex = exhaustXs[i];
+      // Outer indigo/cyan plasma cone
+      const outerGrad = ctx.createLinearGradient(ex, 32, ex, 32 + flameLen);
+      outerGrad.addColorStop(0, 'rgba(56, 189, 248, 0.95)');
+      outerGrad.addColorStop(0.5, 'rgba(99, 102, 241, 0.72)');
+      outerGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = outerGrad;
+      ctx.beginPath();
+      ctx.moveTo(ex - 5, 33);
+      ctx.quadraticCurveTo(ex - 6, 33 + flameLen * 0.45, ex, 33 + flameLen);
+      ctx.quadraticCurveTo(ex + 6, 33 + flameLen * 0.45, ex + 5, 33);
+      ctx.closePath();
+      ctx.fill();
+
+      // Inner electric cyan flame
+      ctx.fillStyle = '#7DD3FC';
+      ctx.beginPath();
+      ctx.moveTo(ex - 3.2, 33);
+      ctx.lineTo(ex, 33 + flameLen * 0.72);
+      ctx.lineTo(ex + 3.2, 33);
+      ctx.closePath();
+      ctx.fill();
+
+      // White-hot supersonic core + Mach shock diamonds
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.moveTo(ex - 1.8, 33);
+      ctx.lineTo(ex, 33 + flameLen * 0.42);
+      ctx.lineTo(ex + 1.8, 33);
+      ctx.closePath();
+      ctx.fill();
+
+      const diamondY1 = 41 + ((time * 120) % 6);
+      const diamondY2 = diamondY1 + 9;
+      if (diamondY2 < 32 + flameLen) {
+        ctx.fillStyle = 'rgba(240, 249, 255, 0.85)';
+        ctx.beginPath();
+        ctx.ellipse(ex, diamondY1, 2.2, 1.3, 0, 0, Math.PI * 2);
+        ctx.ellipse(ex, diamondY2, 1.6, 1.0, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
 }
 

@@ -599,6 +599,12 @@ export default function App() {
       }
 
       if (gameStateRef.current === 'PLAYING') {
+        // Prevent accidental tab closure via Ctrl+W / Cmd+W
+        if ((e.ctrlKey || e.metaKey) && code === 'KeyW') {
+          e.preventDefault();
+          return;
+        }
+
         if (code === 'Escape' && !e.repeat) {
           e.preventDefault();
           handlePause();

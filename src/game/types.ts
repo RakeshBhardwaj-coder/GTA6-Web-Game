@@ -77,6 +77,7 @@ export interface HudSnapshot {
   airborne: boolean;
   drifting: boolean;
   driftBonusReady: boolean;
+  driftTier: 0 | 1 | 2 | 3;
   heatCooling: boolean;
   missileWarning: boolean;
   elapsedSec: number;

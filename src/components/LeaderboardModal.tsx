@@ -33,7 +33,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
   const handleShare = async () => {
     const baseUrl = `${window.location.origin}${window.location.pathname}`;
     const shareText = kingpin
-      ? `Check out the Distance Leaderboard on Super Car Racing! #1 Winner ${kingpin.driverName} drove ${kingpin.distanceMeters.toLocaleString()}m ($${kingpin.haul.toLocaleString()})!`
+      ? `Check out the Distance Leaderboard on Super Car Racing! #1 Winner ${kingpin.driverName} drove ${kingpin.distanceMeters.toLocaleString()}m!`
       : 'Race on the Global Distance Leaderboard in Super Car Racing!';
     if (navigator.share) {
       try {
@@ -97,10 +97,10 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
           ) : topEntries.length === 0 ? (
             <div className="py-14 text-center">
               <p className="text-sm font-medium text-slate-300">
-                No scores posted yet.
+                No distance records posted yet.
               </p>
               <p className="mt-1 text-xs text-slate-400">
-                Finish a run and save your score to become the #1 Winner.
+                Finish a run and save your distance to become the #1 Winner.
               </p>
             </div>
           ) : (
@@ -129,13 +129,9 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                     </span>
                   </div>
 
-                  <div className="flex items-baseline justify-center gap-3">
+                  <div className="flex items-baseline justify-center">
                     <span className="font-display font-extrabold text-3xl sm:text-4xl text-[#38BDF8] leading-none tabular-nums">
                       {kingpin.distanceMeters.toLocaleString()}m
-                    </span>
-                    <span className="text-slate-500" aria-hidden="true">·</span>
-                    <span className="font-mono-num text-sm sm:text-base font-bold text-[#34D399] tabular-nums">
-                      ${kingpin.haul.toLocaleString()}
                     </span>
                   </div>
 
@@ -197,13 +193,9 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                                 </span>
                               )}
                             </div>
-                            <div className="flex items-center gap-1.5 text-[11px] font-mono-num">
+                            <div className="flex items-center text-xs font-mono-num">
                               <span className="font-bold text-[#38BDF8]">
                                 {entry.distanceMeters.toLocaleString()}m
-                              </span>
-                              <span className="text-slate-500" aria-hidden="true">·</span>
-                              <span className="text-[#34D399]">
-                                ${entry.haul.toLocaleString()}
                               </span>
                             </div>
                           </div>

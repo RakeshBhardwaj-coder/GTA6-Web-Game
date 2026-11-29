@@ -465,11 +465,19 @@ export const GameHud: React.FC<GameHudProps> = ({
                 }}
                 onPointerLeave={() => onTouchInput({ drift: false })}
                 onPointerCancel={() => onTouchInput({ drift: false })}
-                className="touch-none select-none flex flex-col items-center justify-center w-[62px] h-[62px] rounded-2xl bg-[#0B0D14]/45 backdrop-blur-[3px] border border-[#2DD4BF]/55 shadow-[0_4px_18px_rgba(45,212,191,0.18)] text-[#2DD4BF] active:bg-[#2DD4BF]/35 active:scale-95 transition-transform"
+                className={`touch-none select-none flex flex-col items-center justify-center w-[62px] h-[62px] rounded-2xl backdrop-blur-[3px] border transition-all ${
+                  hud.driftTier === 3
+                    ? 'bg-[#2DD4BF]/50 border-white text-white shadow-[0_0_20px_rgba(45,212,191,0.7)] scale-105'
+                    : hud.driftTier === 2
+                    ? 'bg-[#FF5E7E]/45 border-[#FECDD3] text-white shadow-[0_0_15px_rgba(255,94,126,0.5)]'
+                    : hud.driftTier === 1
+                    ? 'bg-[#F59E0B]/35 border-[#FDE68A] text-white shadow-[0_0_12px_rgba(245,158,11,0.4)]'
+                    : 'bg-[#0B0D14]/45 border-[#2DD4BF]/55 text-[#2DD4BF] shadow-[0_4px_18px_rgba(45,212,191,0.18)] active:bg-[#2DD4BF]/35 active:scale-95'
+                }`}
               >
                 <DriftCarIcon className="w-6 h-6 drop-shadow-[0_0_8px_rgba(45,212,191,0.5)]" />
-                <span className="mt-0.5 text-[10px] font-bold tracking-wider uppercase text-white/90">
-                  Drift
+                <span className="mt-0.5 text-[9px] font-bold tracking-wider uppercase text-white/90">
+                  {hud.driftTier === 3 ? 'MEGA!' : hud.driftTier === 2 ? 'SUPER!' : hud.driftTier === 1 ? 'MINI' : 'Drift'}
                 </span>
               </button>
             </div>
@@ -624,6 +632,28 @@ export const GameHud: React.FC<GameHudProps> = ({
           </div>
         )}
       </div>
+
+      {/* Dynamic Drift Turbo Charge Feedback Banner (Shows on mobile and desktop when actively drifting and charging boost) */}
+      {hud.driftTier > 0 && (
+        <div className="pointer-events-none fixed bottom-[88px] sm:bottom-[98px] left-1/2 -translate-x-1/2 z-20 flex flex-col items-center">
+          <div
+            className={`px-3.5 py-1 rounded-full font-display font-extrabold italic text-xs sm:text-sm tracking-wider uppercase border shadow-lg backdrop-blur-md transition-all ${
+              hud.driftTier === 3
+                ? 'bg-[#2DD4BF]/95 text-slate-950 border-white shadow-[0_0_24px_rgba(45,212,191,0.95)] scale-105 animate-pulse'
+                : hud.driftTier === 2
+                ? 'bg-[#FF5E7E]/90 text-white border-[#FECDD3] shadow-[0_0_18px_rgba(255,94,126,0.75)]'
+                : 'bg-[#F59E0B]/85 text-white border-[#FDE68A] shadow-[0_0_14px_rgba(245,158,11,0.6)]'
+            }`}
+          >
+            {hud.driftTier === 3 && '⚡ MEGA TURBO! RELEASE TO LAUNCH!'}
+            {hud.driftTier === 2 && '🔥 SUPER TURBO CHARGED!'}
+            {hud.driftTier === 1 && '⚡ MINI TURBO CHARGED'}
+          </div>
+          <span className="text-[10px] font-bold text-white/95 drop-shadow mt-0.5 tracking-wider uppercase">
+            +Refueling Nitro • Release For Speed Surge
+          </span>
+        </div>
+      )}
     </div>
   );
 };

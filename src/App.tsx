@@ -98,6 +98,7 @@ function makeInitialHud(
     airborne: false,
     drifting: false,
     driftBonusReady: false,
+    driftTier: 0,
     heatCooling: false,
     missileWarning: false,
     elapsedSec: 0,
@@ -177,12 +178,26 @@ export default function App() {
   const [leaderboardError, setLeaderboardError] = useState<string | null>(null);
   const [controlMode, setControlMode] = useState<ControlMode>(() => getInitialControlMode());
   const [isTouchDevice, setIsTouchDevice] = useState<boolean>(() => detectTouchCapable());
+  const [adStreak, setAdStreak] = useState<number>(0);
+  const currentAdReward = (adStreak + 1) * 50;
 
   const soundRef = useRef<SoundEngine | null>(null);
   if (!soundRef.current) {
     soundRef.current = new SoundEngine();
   }
   const [muted, setMuted] = useState<boolean>(() => soundRef.current?.isMuted() ?? false);
+  const [soundVolume, setSoundVolume] = useState<number>(() => soundRef.current?.getSoundVolume() ?? 0.8);
+  const [musicVolume, setMusicVolume] = useState<number>(() => soundRef.current?.getMusicVolume() ?? 0.35);
+
+  const handleChangeSoundVolume = useCallback((v: number) => {
+    setSoundVolume(v);
+    soundRef.current?.setSoundVolume(v);
+  }, []);
+
+  const handleChangeMusicVolume = useCallback((v: number) => {
+    setMusicVolume(v);
+    soundRef.current?.setMusicVolume(v);
+  }, []);
   const [hud, setHud] = useState<HudSnapshot>(() =>
     makeInitialHud(
       initialChallenge?.challengerCar ?? garage.selectedCar,
@@ -351,11 +366,13 @@ export default function App() {
 
   const handleGarageBonusCoins = useCallback((amount: number) => {
     setGarage(addWalletMoney(amount));
+    setAdStreak((prev) => prev + 1);
     notifyHappytime();
   }, []);
 
   const startNewRun = useCallback(
     (reuseSeed?: number) => {
+      setAdStreak(0);
       const seed = reuseSeed ?? challenge?.seed ?? generateRandomSeed();
       const targetScore = challenge?.targetScore ?? null;
       const targetDistance = challenge?.targetDistance ?? null;
@@ -402,6 +419,7 @@ export default function App() {
       worldRef.current.score.bankedHaul += amount;
     }
     setGarage(addWalletMoney(amount));
+    setAdStreak((prev) => prev + 1);
     notifyHappytime();
   }, []);
 
@@ -466,6 +484,7 @@ export default function App() {
         challengerName: entry.driverName,
       };
       setChallenge(nextChallenge);
+      setAdStreak(0);
       setShowLeaderboard(false);
       setGarageModalTab(null);
 
@@ -841,12 +860,16 @@ export default function App() {
       {gameState === 'PAUSED' && (
         <PauseModal
           muted={muted}
+          soundVolume={soundVolume}
+          musicVolume={musicVolume}
           controlMode={controlMode}
           isTouchDevice={isTouchDevice}
           onToggleControlMode={handleToggleControlMode}
           onResume={handleResume}
           onRestart={() => startNewRun(worldRef.current?.seed)}
           onToggleMute={handleToggleMute}
+          onChangeSoundVolume={handleChangeSoundVolume}
+          onChangeMusicVolume={handleChangeMusicVolume}
           onQuit={handleQuitToTitle}
         />
       )}
@@ -860,6 +883,7 @@ export default function App() {
           leaderboardError={leaderboardError}
           onPlayAgain={() => startNewRun(challenge?.seed)}
           onRevive={handleRevive}
+          adRewardAmount={currentAdReward}
           onBonusCoinsAdded={handleEndBonusCoinsAdded}
           onCelebrate={handleCelebrate}
           onOpenLeaderboard={() => {
@@ -880,6 +904,7 @@ export default function App() {
           onSelectSkin={handleSelectSkin}
           onBuySkin={handleBuySkin}
           onUnlockSkinByAd={handleUnlockSkinByAd}
+          adRewardAmount={currentAdReward}
           onWatchAdBonusCoins={handleGarageBonusCoins}
         />
       )}

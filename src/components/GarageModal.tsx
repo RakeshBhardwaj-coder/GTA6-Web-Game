@@ -24,6 +24,7 @@ interface GarageModalProps {
   onSelectSkin: (id: SkinId) => void;
   onBuySkin: (id: SkinId) => { ok: boolean; error?: string };
   onUnlockSkinByAd: (id: SkinId) => void;
+  adRewardAmount?: number;
   onWatchAdBonusCoins: (amount: number) => void;
 }
 
@@ -36,6 +37,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
   onSelectSkin,
   onBuySkin,
   onUnlockSkinByAd,
+  adRewardAmount = 50,
   onWatchAdBonusCoins,
 }) => {
   const [tab, setTab] = useState<'cars' | 'skins'>(initialTab);
@@ -102,10 +104,10 @@ export const GarageModal: React.FC<GarageModalProps> = ({
     setFeedback(null);
     void requestRewardedAd(
       () => {
-        onWatchAdBonusCoins(300);
+        onWatchAdBonusCoins(adRewardAmount);
         if (mountedRef.current) {
           setAdBusyTarget(null);
-          showFeedback('ok', '+$300 added to your Collection!');
+          showFeedback('ok', `+$${adRewardAmount} added to your Collection!`);
         }
       },
       () => {
@@ -174,7 +176,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FBBF24] hover:bg-[#FDE047] disabled:opacity-60 text-[#0B0D14] font-display font-extrabold text-xs sm:text-sm transition-colors cursor-pointer shrink-0"
           >
             <Film className="w-3.5 h-3.5 shrink-0" />
-            <span>{adBusyTarget === 'coins' ? 'Loading...' : 'Watch Ad +$300'}</span>
+            <span>{adBusyTarget === 'coins' ? 'Loading...' : `Watch Ad +$${adRewardAmount}`}</span>
           </button>
         </div>
 

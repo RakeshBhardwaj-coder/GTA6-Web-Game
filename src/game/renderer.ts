@@ -10,7 +10,108 @@ import {
   SeaBoat,
   TrafficCar,
 } from './engine';
-import { StripeStyle } from './types';
+import { StripeStyle, CarId } from './types';
+
+interface CarVfxConfig {
+  name: string;
+  flameOuter: string;
+  flameMid: string;
+  flameCore: string;
+  sonicRing: string;
+  starColor: string;
+  slipstreamOuter: string;
+  slipstreamInner: string;
+  streakColors: [string, string];
+  specialStyle: 'rocket' | 'lightning' | 'solar_gold' | 'dragon_fire' | 'prism_supernova';
+}
+
+const CAR_VFX: Record<CarId, CarVfxConfig> = {
+  cheetah: {
+    name: 'Cheetah GT',
+    flameOuter: 'rgba(255, 68, 0, 0.95)',
+    flameMid: 'rgba(255, 170, 0, 0.95)',
+    flameCore: '#FFF7ED',
+    sonicRing: 'rgba(254, 215, 170, 0.85)',
+    starColor: '#FDE047',
+    slipstreamOuter: 'rgba(251, 146, 60, 0.65)',
+    slipstreamInner: 'rgba(254, 240, 138, 0.55)',
+    streakColors: ['rgba(251, 146, 60, 0.4)', 'rgba(254, 240, 138, 0.35)'],
+    specialStyle: 'rocket',
+  },
+  banshee: {
+    name: 'Banshee R',
+    flameOuter: 'rgba(14, 165, 233, 0.95)',
+    flameMid: 'rgba(45, 212, 191, 0.95)',
+    flameCore: '#F0FDFA',
+    sonicRing: 'rgba(125, 211, 252, 0.9)',
+    starColor: '#38BDF8',
+    slipstreamOuter: 'rgba(56, 189, 248, 0.65)',
+    slipstreamInner: 'rgba(94, 234, 212, 0.55)',
+    streakColors: ['rgba(56, 189, 248, 0.42)', 'rgba(45, 212, 191, 0.38)'],
+    specialStyle: 'lightning',
+  },
+  comet: {
+    name: 'Comet Turbo',
+    flameOuter: 'rgba(234, 88, 12, 0.95)',
+    flameMid: 'rgba(250, 204, 21, 0.98)',
+    flameCore: '#FFFFFF',
+    sonicRing: 'rgba(253, 224, 71, 0.9)',
+    starColor: '#FACC15',
+    slipstreamOuter: 'rgba(250, 204, 21, 0.7)',
+    slipstreamInner: 'rgba(254, 249, 195, 0.6)',
+    streakColors: ['rgba(250, 204, 21, 0.45)', 'rgba(254, 243, 199, 0.4)'],
+    specialStyle: 'solar_gold',
+  },
+  viper: {
+    name: 'Viper GTS',
+    flameOuter: 'rgba(225, 29, 72, 0.95)',
+    flameMid: 'rgba(244, 63, 94, 0.95)',
+    flameCore: '#FFF1F2',
+    sonicRing: 'rgba(251, 113, 133, 0.85)',
+    starColor: '#FB7185',
+    slipstreamOuter: 'rgba(244, 63, 94, 0.7)',
+    slipstreamInner: 'rgba(253, 164, 175, 0.55)',
+    streakColors: ['rgba(225, 29, 72, 0.45)', 'rgba(244, 63, 94, 0.4)'],
+    specialStyle: 'dragon_fire',
+  },
+  apex: {
+    name: 'Apex One',
+    flameOuter: 'rgba(168, 85, 247, 0.95)',
+    flameMid: 'rgba(236, 72, 153, 0.95)',
+    flameCore: '#F8FAFC',
+    sonicRing: 'rgba(192, 132, 252, 0.9)',
+    starColor: '#E879F9',
+    slipstreamOuter: 'rgba(192, 132, 252, 0.7)',
+    slipstreamInner: 'rgba(244, 114, 182, 0.6)',
+    streakColors: ['rgba(168, 85, 247, 0.45)', 'rgba(236, 72, 153, 0.4)'],
+    specialStyle: 'prism_supernova',
+  },
+};
+
+export function drawCartoonStar(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  outerR: number,
+  innerR: number
+): void {
+  ctx.beginPath();
+  for (let i = 0; i < 4; i++) {
+    const angle = (i * Math.PI) / 2 - Math.PI / 2;
+    const midAngle = angle + Math.PI / 4;
+    const ox = cx + Math.cos(angle) * outerR;
+    const oy = cy + Math.sin(angle) * outerR;
+    const ix = cx + Math.cos(midAngle) * innerR;
+    const iy = cy + Math.sin(midAngle) * innerR;
+    if (i === 0) {
+      ctx.moveTo(ox, oy);
+    } else {
+      ctx.lineTo(ox, oy);
+    }
+    ctx.lineTo(ix, iy);
+  }
+  ctx.closePath();
+}
 
 export function renderWorld(
   ctx: CanvasRenderingContext2D,
@@ -356,58 +457,55 @@ export function renderWorld(
     ctx.restore();
   }
 
-  // Drift glowing tire arcs, taillight neon ribbons & rear charge meter
+  // Cartoon drift tire smoke puffs, electric sparks, and charged star halos
   if (p.drifting && !isWreckedBlast) {
-    const charged = p.driftCharge >= 0.45;
-    const driftColor = charged ? '#2DD4BF' : '#FB923C';
-    const chargeProgress = Math.min(1, p.driftCharge / 0.45);
-    const swayDir = Math.abs(p.heading) > 0.02 ? Math.sign(p.heading) : 1;
+    const charge = p.driftCharge;
+    const tier = charge >= 0.95 ? 3 : charge >= 0.55 ? 2 : charge >= 0.25 ? 1 : 0;
+    const vfx = CAR_VFX[world.carId] || CAR_VFX.cheetah;
 
     ctx.save();
-    // Rear tire glowing friction halos
-    const tirePulse = 0.7 + 0.3 * Math.sin(world.time * 28);
-    ctx.fillStyle = charged
-      ? `rgba(45, 212, 191, ${0.42 * tirePulse})`
-      : `rgba(251, 146, 60, ${0.38 * tirePulse})`;
-    ctx.beginPath();
-    ctx.arc(-16.5, 19, 8.5, 0, Math.PI * 2);
-    ctx.arc(16.5, 19, 8.5, 0, Math.PI * 2);
-    ctx.fill();
+    const rearY = 20;
+    const tireXs = [-17, 17];
+    for (let tIdx = 0; tIdx < tireXs.length; tIdx++) {
+      const tx = tireXs[tIdx];
 
-    // Curved taillight neon drift ribbons trailing rearward
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = charged ? 'rgba(45, 212, 191, 0.78)' : 'rgba(255, 46, 84, 0.78)';
-    ctx.lineWidth = 3.2;
-    ctx.beginPath();
-    ctx.moveTo(-11, 32);
-    ctx.quadraticCurveTo(-15 - swayDir * 7, 52, -19 - swayDir * 14, 72);
-    ctx.moveTo(11, 32);
-    ctx.quadraticCurveTo(15 - swayDir * 7, 52, 19 - swayDir * 14, 72);
-    ctx.stroke();
+      // Cartoon tire contact glow
+      ctx.fillStyle = tier === 3 ? '#2DD4BF' : tier === 2 ? '#FF5E7E' : tier === 1 ? '#FACC15' : 'rgba(251, 146, 60, 0.6)';
+      ctx.beginPath();
+      ctx.arc(tx, rearY, 4.5 + tier * 1.5, 0, Math.PI * 2);
+      ctx.fill();
 
-    // Rear drift-charge arc indicator behind bumper
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(0, 34, 16, 0.18 * Math.PI, 0.82 * Math.PI);
-    ctx.stroke();
+      // Cartoon billowing puffy smoke clouds
+      const puffJitter = Math.sin(world.time * 24 + tIdx * 3) * 3;
+      ctx.fillStyle = tier === 3
+        ? 'rgba(45, 212, 191, 0.45)'
+        : tier === 2
+        ? 'rgba(255, 94, 126, 0.45)'
+        : tier === 1
+        ? 'rgba(250, 204, 21, 0.45)'
+        : 'rgba(255, 255, 255, 0.45)';
+      ctx.beginPath();
+      ctx.arc(tx + (tIdx === 0 ? -4 : 4), rearY + 6 + puffJitter, 5 + tier * 2, 0, Math.PI * 2);
+      ctx.arc(tx + (tIdx === 0 ? -7 : 7), rearY + 11, 4 + tier * 1.5, 0, Math.PI * 2);
+      ctx.fill();
 
-    ctx.strokeStyle = driftColor;
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.arc(
-      0,
-      34,
-      16,
-      0.18 * Math.PI,
-      (0.18 + 0.64 * chargeProgress) * Math.PI
-    );
-    ctx.stroke();
+      // Cartoon sparkle stars popping when charged (Tier 1+)
+      if (tier >= 1) {
+        ctx.fillStyle = vfx.starColor;
+        ctx.save();
+        ctx.translate(tx + (tIdx === 0 ? -8 : 8), rearY + 8);
+        ctx.rotate(world.time * 8 + tIdx * 2);
+        drawCartoonStar(ctx, 0, 0, 4.5 + tier * 1.6, 1.8 + tier * 0.7);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
     ctx.restore();
   }
 
   drawTopDownSportsCar(
     ctx,
+    world.carId,
     p.hitFlash > 0
       ? '#FFFFFF'
       : isWreckedBlast
@@ -418,7 +516,7 @@ export function renderWorld(
     appearance.stripeStyle,
     p.boosting,
     p.drifting,
-    p.driftCharge >= 0.45,
+    p.driftCharge,
     world.time
   );
   ctx.restore();
@@ -627,20 +725,50 @@ export function renderWorld(
   }
   ctx.restore();
 
-  // 10. Particles
+  // 10. Cartoon Particles
   for (let i = 0; i < world.particles.length; i++) {
     const pt = world.particles[i];
     const sx = centerX + (pt.x - world.cameraWorldX) * scale;
     const sy = toScreenY(pt.y);
     if (sy < -40 || sy > height + 40) continue;
     const alpha = Math.max(0, pt.life / pt.maxLife);
+    ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = pt.color;
-    ctx.beginPath();
-    ctx.arc(sx, sy, pt.size * scale * (pt.kind === 'smoke' ? 1.5 - alpha * 0.5 : 1), 0, Math.PI * 2);
-    ctx.fill();
+
+    if (pt.kind === 'spark') {
+      // 4-point cartoon sparkle star
+      ctx.fillStyle = pt.color;
+      const starR = Math.max(2, pt.size * scale * (1.2 + 0.3 * Math.sin(world.time * 14 + i)));
+      drawCartoonStar(ctx, sx, sy, starR, starR * 0.38);
+      ctx.fill();
+    } else if (pt.kind === 'flame') {
+      // Bubbly cartoon fireball with glowing warm core
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(sx, sy, pt.size * scale * (1.1 - alpha * 0.2), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(sx, sy, Math.max(1, pt.size * scale * 0.45), 0, Math.PI * 2);
+      ctx.fill();
+    } else if (pt.kind === 'smoke') {
+      // Bubbly cartoon cloud puff
+      ctx.fillStyle = pt.color;
+      const puffR = pt.size * scale * (1.4 - alpha * 0.4);
+      ctx.beginPath();
+      ctx.arc(sx, sy, puffR, 0, Math.PI * 2);
+      ctx.arc(sx - puffR * 0.4, sy + puffR * 0.2, puffR * 0.7, 0, Math.PI * 2);
+      ctx.arc(sx + puffR * 0.4, sy + puffR * 0.2, puffR * 0.7, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Standard circular debris / cash
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(sx, sy, pt.size * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
-  ctx.globalAlpha = 1;
 
   // 11. Incoming Missiles, Tank Bombs, Boat Shells & Rockets
   for (let i = 0; i < world.missiles.length; i++) {
@@ -681,20 +809,21 @@ export function renderWorld(
     ctx.restore();
   }
 
-  // 13. High-velocity electric cyan & white speed lines when Nitro boosting
+  // 13. High-velocity cartoon speed lines when Nitro boosting
   if (p.boosting) {
+    const vfx = CAR_VFX[world.carId] || CAR_VFX.cheetah;
     ctx.save();
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 22; i++) {
       const lx = ((i * 137 + Math.floor(world.time * 75) * 23) % width);
-      const ly = ((i * 193 + world.time * 2400) % height);
-      const len = 48 + (i % 4) * 26;
-      const isCyan = i % 2 === 0;
+      const ly = ((i * 193 + world.time * 2600) % height);
+      const len = 50 + (i % 4) * 28;
+      const isAlt = i % 2 === 0;
       const grad = ctx.createLinearGradient(lx, ly, lx, ly + len);
-      grad.addColorStop(0, isCyan ? 'rgba(56, 189, 248, 0)' : 'rgba(255, 255, 255, 0)');
-      grad.addColorStop(0.5, isCyan ? 'rgba(56, 189, 248, 0.34)' : 'rgba(224, 242, 254, 0.28)');
+      grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      grad.addColorStop(0.5, isAlt ? vfx.streakColors[0] : vfx.streakColors[1]);
       grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
       ctx.strokeStyle = grad;
-      ctx.lineWidth = isCyan ? 2.2 : 1.5;
+      ctx.lineWidth = isAlt ? 2.4 : 1.6;
       ctx.beginPath();
       ctx.moveTo(lx, ly);
       ctx.lineTo(lx, ly + len);
@@ -780,25 +909,24 @@ function drawDistrictBackdrop(
     grad.addColorStop(0.5, '#0E7490');
     grad.addColorStop(1, '#0F766E');
   } else {
-    // Gorgeous Neon Night City Expressway: Deep midnight blue and vibrant magenta/cyan skyline glow
-    grad.addColorStop(0, '#050B14');
-    grad.addColorStop(0.4, '#0A1128');
-    grad.addColorStop(0.54, '#150A21');
-    grad.addColorStop(1, '#2E0F2B');
+    // Serene Midnight Coastal Expressway: Tranquil midnight blues & deep indigo night sky
+    grad.addColorStop(0, '#040814');
+    grad.addColorStop(0.35, '#081122');
+    grad.addColorStop(0.7, '#0B172E');
+    grad.addColorStop(1, '#0E1D3A');
   }
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, height);
 
-  // Starry night speckles in District 2 (Night)
+  // Calm starry night sky in District 2 (Night) - smooth, tranquil twinkling
   if (district === 2) {
     ctx.save();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
-    const starSeed = Math.floor(world.player.worldY * 0.001);
-    for (let s = 0; s < 18; s++) {
-      const sx = ((s * 197 + starSeed * 53) % width);
-      const sy = ((s * 113 + starSeed * 37) % (height * 0.45));
-      const r = (s % 3 === 0 ? 1.5 : 1);
-      ctx.globalAlpha = 0.35 + 0.4 * Math.sin(world.time * 4 + s);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+    for (let s = 0; s < 24; s++) {
+      const sx = ((s * 179 + 43) % width);
+      const sy = ((s * 97 + 19) % Math.max(120, height * 0.42));
+      const r = s % 4 === 0 ? 1.4 : 0.9;
+      ctx.globalAlpha = 0.25 + 0.35 * Math.sin(world.time * 1.8 + s * 1.3);
       ctx.beginPath();
       ctx.arc(sx, sy, r, 0, Math.PI * 2);
       ctx.fill();
@@ -808,7 +936,7 @@ function drawDistrictBackdrop(
 
   // Subtle animated ocean shimmer lines across all districts (left ocean/bay + right in District 1)
   ctx.save();
-  ctx.strokeStyle = district === 2 ? 'rgba(56, 189, 248, 0.08)' : 'rgba(255, 255, 255, 0.08)';
+  ctx.strokeStyle = district === 2 ? 'rgba(147, 197, 253, 0.09)' : 'rgba(255, 255, 255, 0.08)';
   ctx.lineWidth = 2;
   const scroll = (world.player.worldY * 0.45) % 120;
   for (let y = -120; y < height + 120; y += 120) {
@@ -886,7 +1014,7 @@ function drawSceneryAndRoad(
   }
 
   // Main Asphalt surface
-  ctx.fillStyle = district === 2 ? '#161925' : '#1E2330';
+  ctx.fillStyle = district === 2 ? '#131826' : '#1E2330';
   ctx.beginPath();
   for (let i = 0; i < leftEdge.length; i++) {
     if (i === 0) ctx.moveTo(leftEdge[i].x, leftEdge[i].y);
@@ -898,9 +1026,9 @@ function drawSceneryAndRoad(
   ctx.closePath();
   ctx.fill();
 
-  // Solid Shoulder Lines (Warm Sunset Coral / Gold curb)
+  // Solid Shoulder Lines (Warm Sunset Gold / Calming Amber curb)
   ctx.lineWidth = Math.max(2, 5 * scale);
-  ctx.strokeStyle = district === 2 ? '#FF5E7E' : '#F59E0B';
+  ctx.strokeStyle = district === 2 ? '#F59E0B' : '#F59E0B';
   ctx.beginPath();
   for (let wy = startY; wy <= worldYTop; wy += stepY) {
     const sx = toScreenX(wy, -ROAD_HALF_WIDTH);
@@ -991,15 +1119,25 @@ function drawSceneryAndRoad(
       ctx.arc(lxR, sy, 4 * scale, 0, Math.PI * 2);
       ctx.fill();
     } else {
-      // Downtown Vice Bay Seawall lamps on left, Neon Highrises on right
+      // Tranquil Night Coastal promenade lamps on left
       const lxL = toScreenX(wy, -totalHalf - 10);
-      ctx.fillStyle = '#38BDF8';
+      ctx.fillStyle = 'rgba(253, 230, 138, 0.22)';
+      ctx.beginPath();
+      ctx.arc(lxL, sy, 8 * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FEF3C7';
       ctx.beginPath();
       ctx.arc(lxL, sy, 3.5 * scale, 0, Math.PI * 2);
       ctx.fill();
 
-      const bxR = toScreenX(wy, ROAD_HALF_WIDTH + 155);
-      drawCityBlock(ctx, bxR, sy, scale, '#1E293B', Math.floor(wy / propStep) % 2 === 0 ? '#FF5E7E' : '#2DD4BF');
+      // Right: Calm night cityscape with warm architectural windows and night palms
+      if (Math.floor(wy / propStep) % 2 === 0) {
+        const pxR = toScreenX(wy, ROAD_HALF_WIDTH + 68);
+        drawPalmTree(ctx, pxR, sy, scale, wy * 0.012);
+      } else {
+        const bxR = toScreenX(wy, ROAD_HALF_WIDTH + 155);
+        drawCityBlock(ctx, bxR, sy, scale, '#0F172A', '#38BDF8');
+      }
     }
   }
 }
@@ -1112,23 +1250,315 @@ function drawHazardTelegraph(
   ctx.restore();
 }
 
+function drawCartoonPlume(
+  ctx: CanvasRenderingContext2D,
+  ex: number,
+  ey: number,
+  baseLen: number,
+  width: number,
+  outerCol: string,
+  midCol: string,
+  coreCol: string,
+  wobble: number
+): void {
+  const flameLen = baseLen + Math.sin(wobble) * 4;
+
+  // Outer vibrant cartoon teardrop
+  ctx.fillStyle = outerCol;
+  ctx.beginPath();
+  ctx.moveTo(ex - width, ey);
+  ctx.quadraticCurveTo(ex - width * 1.25, ey + flameLen * 0.45, ex, ey + flameLen);
+  ctx.quadraticCurveTo(ex + width * 1.25, ey + flameLen * 0.45, ex + width, ey);
+  ctx.closePath();
+  ctx.fill();
+
+  // Mid fiery layer
+  ctx.fillStyle = midCol;
+  ctx.beginPath();
+  ctx.moveTo(ex - width * 0.65, ey);
+  ctx.quadraticCurveTo(ex - width * 0.8, ey + flameLen * 0.35, ex, ey + flameLen * 0.72);
+  ctx.quadraticCurveTo(ex + width * 0.8, ey + flameLen * 0.35, ex + width * 0.65, ey);
+  ctx.closePath();
+  ctx.fill();
+
+  // White-hot core
+  ctx.fillStyle = coreCol;
+  ctx.beginPath();
+  ctx.moveTo(ex - width * 0.32, ey);
+  ctx.quadraticCurveTo(ex - width * 0.4, ey + flameLen * 0.22, ex, ey + flameLen * 0.42);
+  ctx.quadraticCurveTo(ex + width * 0.4, ey + flameLen * 0.22, ex + width * 0.32, ey);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function renderCarNitroExhaust(
+  ctx: CanvasRenderingContext2D,
+  carId: CarId,
+  vfx: CarVfxConfig,
+  time: number
+): void {
+  if (carId === 'cheetah') {
+    // 1. Cheetah GT: Classic Rocket Arcade Flames, Sonic Pulse Rings, Golden Star Sparks
+    const exhaustXs = [-8, 8];
+    for (let i = 0; i < exhaustXs.length; i++) {
+      const ex = exhaustXs[i];
+      const wobble = time * 52 + i * 1.8;
+      drawCartoonPlume(ctx, ex, 32, 34, 5.2, vfx.flameOuter, vfx.flameMid, vfx.flameCore, wobble);
+
+      // Expanding sonic propulsion rings
+      for (let r = 0; r < 2; r++) {
+        const prog = ((time * 4.2 + r * 0.5 + i * 0.25) % 1);
+        const ry = 36 + prog * 36;
+        ctx.strokeStyle = vfx.sonicRing;
+        ctx.globalAlpha = (1 - prog) * 0.85;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(ex, ry, 3.5 + prog * 7, 2 + prog * 4, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Popping 4-point cartoon stars
+      for (let s = 0; s < 2; s++) {
+        const prog = ((time * 3.4 + s * 0.5 + i * 0.3) % 1);
+        const sy = 40 + prog * 38;
+        const sx = ex + Math.sin(time * 18 + s) * 5;
+        const starR = Math.max(1, (4 - prog * 2.5));
+        ctx.save();
+        ctx.globalAlpha = 1 - prog;
+        ctx.fillStyle = vfx.starColor;
+        ctx.translate(sx, sy);
+        ctx.rotate(time * 8 + s);
+        drawCartoonStar(ctx, 0, 0, starR, starR * 0.38);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+  } else if (carId === 'banshee') {
+    // 2. Banshee R: Electric Cyan/Mint Lightning Plasma, Electric Shock Rings, Crackling Bolts
+    const exhaustXs = [-9, 9];
+    for (let i = 0; i < exhaustXs.length; i++) {
+      const ex = exhaustXs[i];
+      const wobble = time * 60 + i * 2.2;
+      drawCartoonPlume(ctx, ex, 32, 36, 5.5, vfx.flameOuter, vfx.flameMid, vfx.flameCore, wobble);
+
+      // Cyan sonic rings
+      for (let r = 0; r < 2; r++) {
+        const prog = ((time * 4.6 + r * 0.5 + i * 0.2) % 1);
+        const ry = 36 + prog * 38;
+        ctx.strokeStyle = vfx.sonicRing;
+        ctx.globalAlpha = (1 - prog) * 0.9;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(ex, ry, 4 + prog * 8, 2.2 + prog * 4.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    // Comic electric lightning crackle between exhausts
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-9, 34);
+    ctx.lineTo(-4, 42 + Math.sin(time * 40) * 3);
+    ctx.lineTo(3, 38 + Math.cos(time * 35) * 3);
+    ctx.lineTo(9, 34);
+    ctx.stroke();
+
+    // Crackling lightning tail
+    ctx.strokeStyle = '#2DD4BF';
+    ctx.beginPath();
+    const lOffset = Math.sin(time * 70) * 8;
+    ctx.moveTo(0, 40);
+    ctx.lineTo(lOffset, 52);
+    ctx.lineTo(-lOffset * 0.6, 64);
+    ctx.stroke();
+
+    // Floating electric comic stars
+    for (let s = 0; s < 3; s++) {
+      const prog = ((time * 3.8 + s * 0.33) % 1);
+      const sy = 38 + prog * 42;
+      const sx = (s - 1) * 8 + Math.sin(time * 20 + s) * 4;
+      const starR = Math.max(1, (4.5 - prog * 2.8));
+      ctx.save();
+      ctx.globalAlpha = 1 - prog;
+      ctx.fillStyle = vfx.starColor;
+      ctx.translate(sx, sy);
+      ctx.rotate(-time * 10 + s);
+      drawCartoonStar(ctx, 0, 0, starR, starR * 0.38);
+      ctx.fill();
+      ctx.restore();
+    }
+  } else if (carId === 'comet') {
+    // 3. Comet Turbo: 24K Molten Solar Gold Eruption, Golden Sunburst Halo, Spinning Diamond Stars
+    // Wide radiant solar glow behind car
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.28)';
+    ctx.beginPath();
+    ctx.arc(0, 36, 18, 0, Math.PI * 2);
+    ctx.fill();
+
+    const exhaustXs = [-8, 8];
+    for (let i = 0; i < exhaustXs.length; i++) {
+      const ex = exhaustXs[i];
+      const wobble = time * 54 + i * 2;
+      drawCartoonPlume(ctx, ex, 32, 38, 6.2, vfx.flameOuter, vfx.flameMid, vfx.flameCore, wobble);
+
+      // Molten gold sonic shockwaves
+      for (let r = 0; r < 2; r++) {
+        const prog = ((time * 4.0 + r * 0.5 + i * 0.25) % 1);
+        const ry = 36 + prog * 40;
+        ctx.strokeStyle = vfx.sonicRing;
+        ctx.globalAlpha = (1 - prog) * 0.88;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(ex, ry, 4.5 + prog * 9, 2.5 + prog * 5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    // Spinning 24K gold diamond stars drifting backward
+    for (let d = 0; d < 3; d++) {
+      const prog = ((time * 2.8 + d * 0.33) % 1);
+      const dy = 36 + prog * 45;
+      const dx = (d - 1) * 9 + Math.sin(time * 12 + d * 2) * 4;
+      ctx.save();
+      ctx.globalAlpha = 1 - prog;
+      ctx.fillStyle = vfx.starColor;
+      ctx.translate(dx, dy);
+      ctx.rotate(time * 6 + d);
+      drawCartoonStar(ctx, 0, 0, 5 - prog * 2, 2.2 - prog * 0.9);
+      ctx.fill();
+      ctx.restore();
+    }
+  } else if (carId === 'viper') {
+    // 4. Viper GTS: Aggressive Crimson Dragon Fire & Neon Pink Spitfire Claws
+    const quadXs = [-11, -5, 5, 11];
+    for (let i = 0; i < quadXs.length; i++) {
+      const ex = quadXs[i];
+      const wobble = time * 68 + i * 1.5;
+      const isOuter = i === 0 || i === 3;
+      drawCartoonPlume(
+        ctx,
+        ex,
+        32,
+        isOuter ? 26 : 38,
+        isOuter ? 3.8 : 4.8,
+        vfx.flameOuter,
+        vfx.flameMid,
+        vfx.flameCore,
+        wobble
+      );
+    }
+
+    // Aggressive multi-forked cartoon flame claw horns
+    ctx.fillStyle = 'rgba(255, 46, 84, 0.75)';
+    const clawLen = 22 + Math.sin(time * 60) * 5;
+    ctx.beginPath();
+    ctx.moveTo(-13, 33);
+    ctx.lineTo(-18, 33 + clawLen * 0.65);
+    ctx.lineTo(-12, 33 + clawLen * 0.4);
+    ctx.lineTo(0, 33 + clawLen);
+    ctx.lineTo(12, 33 + clawLen * 0.4);
+    ctx.lineTo(18, 33 + clawLen * 0.65);
+    ctx.lineTo(13, 33);
+    ctx.closePath();
+    ctx.fill();
+
+    // Hot pink sonic shock rings
+    for (let r = 0; r < 2; r++) {
+      const prog = ((time * 4.4 + r * 0.5) % 1);
+      const ry = 36 + prog * 38;
+      ctx.strokeStyle = vfx.sonicRing;
+      ctx.globalAlpha = (1 - prog) * 0.85;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, ry, 8 + prog * 11, 3 + prog * 5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Fiery crimson stars
+    for (let s = 0; s < 2; s++) {
+      const prog = ((time * 3.6 + s * 0.5) % 1);
+      const sy = 40 + prog * 36;
+      const sx = (s === 0 ? -9 : 9) + Math.sin(time * 16 + s) * 4;
+      ctx.save();
+      ctx.globalAlpha = 1 - prog;
+      ctx.fillStyle = vfx.starColor;
+      ctx.translate(sx, sy);
+      ctx.rotate(-time * 8 + s);
+      drawCartoonStar(ctx, 0, 0, 4 - prog * 2, 1.8 - prog * 0.8);
+      ctx.fill();
+      ctx.restore();
+    }
+  } else {
+    // 5. Apex One: Cosmic Supernova Hyper-Drive with Chromatic Rainbow Shift
+    const hue1 = (time * 260) % 360;
+    const hue2 = (hue1 + 60) % 360;
+    const colOuter = `hsl(${hue1}, 95%, 62%)`;
+    const colMid = `hsl(${hue2}, 100%, 75%)`;
+
+    // Central massive hyper-drive blast plume
+    drawCartoonPlume(ctx, 0, 32, 44, 8, colOuter, colMid, '#FFFFFF', time * 60);
+
+    // Wingtip hyper-warp trails
+    for (const wx of [-15, 15]) {
+      ctx.strokeStyle = colOuter;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(wx, 26);
+      ctx.lineTo(wx + (wx > 0 ? 3 : -3), 56 + Math.sin(time * 30 + wx) * 8);
+      ctx.stroke();
+    }
+
+    // Concentric chromatic rainbow warp rings
+    for (let wr = 0; wr < 3; wr++) {
+      const prog = ((time * 3.8 + wr * 0.33) % 1);
+      const ry = 36 + prog * 44;
+      ctx.strokeStyle = `hsl(${(hue1 + wr * 80) % 360}, 95%, 70%)`;
+      ctx.globalAlpha = (1 - prog) * 0.88;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(0, ry, 6 + prog * 16, 3 + prog * 8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Twinkling cosmic supernova stars
+    for (let s = 0; s < 3; s++) {
+      const prog = ((time * 3.2 + s * 0.33) % 1);
+      const sy = 40 + prog * 44;
+      const sx = (s - 1) * 11 + Math.sin(time * 14 + s) * 5;
+      ctx.save();
+      ctx.globalAlpha = 1 - prog;
+      ctx.fillStyle = `hsl(${(hue1 + s * 90) % 360}, 100%, 75%)`;
+      ctx.translate(sx, sy);
+      ctx.rotate(time * 9 + s * 2);
+      drawCartoonStar(ctx, 0, 0, 5.5 - prog * 2.8, 2.4 - prog * 1.1);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+}
+
 function drawTopDownSportsCar(
   ctx: CanvasRenderingContext2D,
+  carId: CarId,
   bodyColor: string,
   stripeColor: string,
   accentColor: string,
   stripeStyle: StripeStyle,
   boosting: boolean,
   drifting: boolean,
-  driftCharged: boolean,
+  driftCharge: number,
   time: number
 ): void {
+  const vfx = CAR_VFX[carId] || CAR_VFX.cheetah;
+
   // Aerodynamic slipstream arcs around front fenders when Nitro boosting
   if (boosting) {
     const pulse = 0.65 + 0.35 * Math.sin(time * 32);
     ctx.save();
-    ctx.strokeStyle = `rgba(56, 189, 248, ${0.55 * pulse})`;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = vfx.slipstreamOuter;
+    ctx.lineWidth = 2.2;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(-14, -36);
@@ -1137,8 +1567,8 @@ function drawTopDownSportsCar(
     ctx.quadraticCurveTo(26, -12, 23, 30);
     ctx.stroke();
 
-    ctx.strokeStyle = `rgba(224, 242, 254, ${0.42 * pulse})`;
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = vfx.slipstreamInner;
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(-9, -40);
     ctx.quadraticCurveTo(-20, -20, -19, 8);
@@ -1202,58 +1632,25 @@ function drawTopDownSportsCar(
   ctx.fillRect(-14, -33, 7, 3);
   ctx.fillRect(7, -33, 7, 3);
 
-  // Taillights
-  ctx.fillStyle = drifting ? (driftCharged ? '#2DD4BF' : '#FF2E54') : '#EF4444';
+  // Taillights with dynamic drift tier color
+  const driftTier = driftCharge >= 0.95 ? 3 : driftCharge >= 0.55 ? 2 : driftCharge >= 0.25 ? 1 : 0;
+  ctx.fillStyle = drifting
+    ? driftTier === 3
+      ? '#2DD4BF'
+      : driftTier === 2
+      ? '#FF5E7E'
+      : driftTier === 1
+      ? '#FACC15'
+      : '#FB923C'
+    : '#EF4444';
   ctx.fillRect(-14, 30, 8, 3);
   ctx.fillRect(6, 30, 8, 3);
 
-  // Multi-layer Plasma Jet Afterburner Flames & Mach Shock Diamonds when boosting
+  // Multi-layer Cartoon Nitro Exhaust Plumes & Car-Specific VFX when boosting
   if (boosting) {
-    const flameLen = 30 + Math.sin(time * 55) * 6 + Math.random() * 10;
-    const exhaustXs = [-8, 8];
-    for (let i = 0; i < exhaustXs.length; i++) {
-      const ex = exhaustXs[i];
-      // Outer indigo/cyan plasma cone
-      const outerGrad = ctx.createLinearGradient(ex, 32, ex, 32 + flameLen);
-      outerGrad.addColorStop(0, 'rgba(56, 189, 248, 0.95)');
-      outerGrad.addColorStop(0.5, 'rgba(99, 102, 241, 0.72)');
-      outerGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
-      ctx.fillStyle = outerGrad;
-      ctx.beginPath();
-      ctx.moveTo(ex - 5, 33);
-      ctx.quadraticCurveTo(ex - 6, 33 + flameLen * 0.45, ex, 33 + flameLen);
-      ctx.quadraticCurveTo(ex + 6, 33 + flameLen * 0.45, ex + 5, 33);
-      ctx.closePath();
-      ctx.fill();
-
-      // Inner electric cyan flame
-      ctx.fillStyle = '#7DD3FC';
-      ctx.beginPath();
-      ctx.moveTo(ex - 3.2, 33);
-      ctx.lineTo(ex, 33 + flameLen * 0.72);
-      ctx.lineTo(ex + 3.2, 33);
-      ctx.closePath();
-      ctx.fill();
-
-      // White-hot supersonic core + Mach shock diamonds
-      ctx.fillStyle = '#FFFFFF';
-      ctx.beginPath();
-      ctx.moveTo(ex - 1.8, 33);
-      ctx.lineTo(ex, 33 + flameLen * 0.42);
-      ctx.lineTo(ex + 1.8, 33);
-      ctx.closePath();
-      ctx.fill();
-
-      const diamondY1 = 41 + ((time * 120) % 6);
-      const diamondY2 = diamondY1 + 9;
-      if (diamondY2 < 32 + flameLen) {
-        ctx.fillStyle = 'rgba(240, 249, 255, 0.85)';
-        ctx.beginPath();
-        ctx.ellipse(ex, diamondY1, 2.2, 1.3, 0, 0, Math.PI * 2);
-        ctx.ellipse(ex, diamondY2, 1.6, 1.0, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
+    ctx.save();
+    renderCarNitroExhaust(ctx, carId, vfx, time);
+    ctx.restore();
   }
 }
 

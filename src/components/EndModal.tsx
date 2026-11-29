@@ -31,6 +31,7 @@ interface EndModalProps {
   leaderboardError: string | null;
   onPlayAgain: () => void;
   onRevive: () => void;
+  adRewardAmount?: number;
   onBonusCoinsAdded?: (amount: number) => void;
   onCelebrate?: (rank: 1 | 2 | 3) => void;
   onOpenLeaderboard: () => void;
@@ -224,6 +225,7 @@ export const EndModal: React.FC<EndModalProps> = ({
   leaderboardLoading,
   onPlayAgain,
   onRevive,
+  adRewardAmount = 50,
   onBonusCoinsAdded,
   onCelebrate,
   onOpenLeaderboard,
@@ -278,9 +280,9 @@ export const EndModal: React.FC<EndModalProps> = ({
       () => {
         if (isMountedRef.current) {
           setWatchingBonusAd(false);
-          setBonusCoins((prev) => prev + 500);
+          setBonusCoins((prev) => prev + adRewardAmount);
         }
-        onBonusCoinsAdded?.(500);
+        onBonusCoinsAdded?.(adRewardAmount);
       },
       () => {
         if (isMountedRef.current) {
@@ -306,7 +308,7 @@ export const EndModal: React.FC<EndModalProps> = ({
       return;
     }
 
-    const startVal = bonusCoins > 0 ? Math.max(1, target - 500) : 1;
+    const startVal = bonusCoins > 0 ? Math.max(1, target - adRewardAmount) : 1;
     const duration = bonusCoins > 0 ? 450 : 850;
     const startTime = performance.now();
     let rafId = 0;
@@ -380,7 +382,7 @@ export const EndModal: React.FC<EndModalProps> = ({
 
   const handleShare = async () => {
     const baseUrl = `${window.location.origin}${window.location.pathname}`;
-    const shareText = `I drove ${summary.distanceMeters.toLocaleString()}m & collected $${effectiveHaul.toLocaleString()} (Rank #${displayRank}) in Super Car Racing!`;
+    const shareText = `I drove ${summary.distanceMeters.toLocaleString()}m (Rank #${displayRank}) in Super Car Racing!`;
     if (navigator.share) {
       try {
         await navigator.share({
@@ -557,8 +559,8 @@ export const EndModal: React.FC<EndModalProps> = ({
               {watchingBonusAd
                 ? 'Loading...'
                 : bonusCoins > 0
-                ? '+$500 More'
-                : '+$500 (Ad)'}
+                ? `+$${adRewardAmount} More`
+                : `+$${adRewardAmount} (Ad)`}
             </span>
           </button>
         </div>

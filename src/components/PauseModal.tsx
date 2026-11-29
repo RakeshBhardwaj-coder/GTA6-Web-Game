@@ -14,23 +14,31 @@ import { ControlMode } from '../game/types';
 
 interface PauseModalProps {
   muted: boolean;
+  soundVolume: number;
+  musicVolume: number;
   controlMode: ControlMode;
   isTouchDevice: boolean;
   onToggleControlMode: () => void;
   onResume: () => void;
   onRestart: () => void;
   onToggleMute: () => void;
+  onChangeSoundVolume: (v: number) => void;
+  onChangeMusicVolume: (v: number) => void;
   onQuit: () => void;
 }
 
 export const PauseModal: React.FC<PauseModalProps> = ({
   muted,
+  soundVolume,
+  musicVolume,
   controlMode,
   isTouchDevice,
   onToggleControlMode,
   onResume,
   onRestart,
   onToggleMute,
+  onChangeSoundVolume,
+  onChangeMusicVolume,
   onQuit,
 }) => {
   return (
@@ -106,8 +114,45 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             ) : (
               <Volume2 className="w-4 h-4 shrink-0 text-[#34D399]" />
             )}
-            <span>{muted ? 'Unmute Audio' : 'Mute Audio'}</span>
+            <span>{muted ? 'Unmute All Audio' : 'Mute All Audio'}</span>
           </button>
+
+          {/* Volume Sliders Box */}
+          <div className="bg-white/[0.03] border border-white/10 rounded-xl p-3.5 space-y-3 text-left">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-300">
+                <span>Game Sound (SFX)</span>
+                <span className="font-mono-num text-[#34D399]">{Math.round(soundVolume * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                value={soundVolume}
+                onChange={(e) => onChangeSoundVolume(parseFloat(e.target.value))}
+                aria-label="Game Sound Volume"
+                className="w-full accent-[#34D399] cursor-pointer"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-300">
+                <span>Game Music</span>
+                <span className="font-mono-num text-[#38BDF8]">{Math.round(musicVolume * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                value={musicVolume}
+                onChange={(e) => onChangeMusicVolume(parseFloat(e.target.value))}
+                aria-label="Game Music Volume"
+                className="w-full accent-[#38BDF8] cursor-pointer"
+              />
+            </div>
+          </div>
 
           <button
             type="button"

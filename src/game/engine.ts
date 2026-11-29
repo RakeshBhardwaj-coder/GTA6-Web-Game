@@ -737,7 +737,7 @@ function spawnTrafficWave(world: EngineWorld): void {
       pKind = 'repair';
     } else {
       const rem = (pRoll - bal.repairBias) / Math.max(0.01, 1 - bal.repairBias);
-      const cashCutoff = world.player.nitro < world.player.maxNitro * 0.45 ? 0.44 : 0.62;
+      const cashCutoff = world.player.nitro < world.player.maxNitro * 0.2 ? 0.35 : 0.85;
       pKind = rem < cashCutoff ? 'cash' : 'nitro';
     }
     const laneX = LANE_CENTERS[pLane];
@@ -982,6 +982,50 @@ function commitOffense(
   }
 }
 
+const CAR_DRIFT_PALETTES: Record<
+  string,
+  { smoke: string; smokeCharged: string; sparks: string[]; sparksCharged: string[] }
+> = {
+  cheetah: {
+    smoke: 'rgba(248, 250, 252, 0.58)',
+    smokeCharged: 'rgba(254, 240, 138, 0.72)',
+    sparks: ['#FB923C', '#FDE047'],
+    sparksCharged: ['#F59E0B', '#FDE047', '#FFFFFF'],
+  },
+  banshee: {
+    smoke: 'rgba(204, 251, 241, 0.62)',
+    smokeCharged: 'rgba(45, 212, 191, 0.78)',
+    sparks: ['#2DD4BF', '#38BDF8'],
+    sparksCharged: ['#00F5D4', '#7DD3FC', '#FFFFFF'],
+  },
+  comet: {
+    smoke: 'rgba(254, 243, 199, 0.65)',
+    smokeCharged: 'rgba(245, 158, 11, 0.8)',
+    sparks: ['#F59E0B', '#FEF08A'],
+    sparksCharged: ['#D97706', '#FBBF24', '#FFFFFF'],
+  },
+  viper: {
+    smoke: 'rgba(255, 228, 230, 0.65)',
+    smokeCharged: 'rgba(225, 29, 72, 0.8)',
+    sparks: ['#E11D48', '#FF2E54'],
+    sparksCharged: ['#BE123C', '#FDA4AF', '#FFFFFF'],
+  },
+  apex: {
+    smoke: 'rgba(237, 233, 254, 0.68)',
+    smokeCharged: 'rgba(124, 58, 237, 0.82)',
+    sparks: ['#A78BFA', '#38BDF8', '#F43F5E'],
+    sparksCharged: ['#7C3AED', '#2DD4BF', '#FDE047', '#FFFFFF'],
+  },
+};
+
+const CAR_NITRO_PALETTES: Record<string, string[]> = {
+  cheetah: ['#FF6B00', '#FEE440', '#FFFFFF', '#FB923C'],
+  banshee: ['#00F5D4', '#38BDF8', '#FFFFFF', '#5EEAD4'],
+  comet: ['#F59E0B', '#FEF08A', '#FFFFFF', '#FBBF24'],
+  viper: ['#DC2626', '#FF2E54', '#FDA4AF', '#FFFFFF'],
+  apex: ['#7C3AED', '#06B6D4', '#EC4899', '#FDE047', '#FFFFFF'],
+};
+
 export function stepEngine(
   world: EngineWorld,
   rawDt: number,
@@ -1090,70 +1134,114 @@ export function stepEngine(
     p.speed = Math.max(targetSpd, p.speed - accelRate * 0.85 * dt);
   }
 
-  // Drift physics
-  const canDrift = p.airZ <= 0 && p.speed > 260;
+  // Drift physics & Workable Gameplay Mechanics
+  const canDrift = p.airZ <= 0 && p.speed > 200;
   const wasDrifting = p.drifting;
-  p.drifting = canDrift && input.drift && Math.abs(steer) > 0.1;
+  const carVfxId = world.carId ?? 'cheetah';
+  const driftChargeMult =
+    spec.id === 'apex' ? 1.45 : spec.id === 'viper' ? 1.35 : spec.id === 'banshee' ? 1.15 : spec.id === 'comet' ? 1.05 : 1.0;
+
+  // Active drift if holding drift key with turning input or continuing an active slide
+  p.drifting = canDrift && input.drift && (Math.abs(steer) > 0.05 || p.driftCharge > 0.04);
   if (p.drifting && !wasDrifting) {
     sound.playDriftStart();
   }
 
-  const lateralMax = (p.drifting ? 495 : 400) * spec.handling;
+  // Enhanced carving lateral authority while drifting - sharp, responsive power-sliding!
+  const lateralMax = (p.drifting ? 620 : 400) * spec.handling;
   const targetVx = steer * lateralMax;
-  const grip = p.airZ > 0 ? 3.5 : p.drifting ? 6.5 : 13.5 * spec.driftGrip;
+  const grip = p.airZ > 0 ? 3.5 : p.drifting ? 5.6 : 13.5 * spec.driftGrip;
   p.vx += (targetVx - p.vx) * Math.min(1, dt * grip);
 
-  // Centrifugal pull on curving road!
+  // Centrifugal pull on curving road
   const roadSlope = getRoadSlope(p.worldY, world.curve);
   const centrifugal = -roadSlope * p.speed * 0.24;
   p.laneX += (p.vx + centrifugal) * dt;
 
-  // Drift charge & release turbo snap
+  // Drift active: CHARGES NITRO TANK, BUILDS MULTI-TIER TURBO, MAINTAINS COMBO!
+  const driftPalette = CAR_DRIFT_PALETTES[carVfxId] ?? CAR_DRIFT_PALETTES.cheetah;
   if (p.drifting) {
-    p.driftCharge = Math.min(1.5, p.driftCharge + dt);
-    const targetDriftAngle = steer * 0.36;
+    p.driftCharge = Math.min(1.6, p.driftCharge + dt * driftChargeMult);
+
+    // Drifting actively refuels your Nitro tank! (+65% per second)
+    p.nitro = Math.min(p.maxNitro, p.nitro + dt * 65);
+
+    // Maintain & extend combo while executing a drift
+    world.score.comboTimer = Math.max(world.score.comboTimer, 2.5);
+
+    const targetDriftAngle = (steer !== 0 ? steer : Math.sign(p.vx || 1)) * 0.44;
     p.driftAngle += (targetDriftAngle - p.driftAngle) * Math.min(1, dt * 10);
     const roadCx = getRoadCenterX(p.worldY, world.curve);
-    const driftReady = p.driftCharge >= 0.45;
-    if (Math.random() < 0.85) {
+    const driftReady = p.driftCharge >= 0.25;
+    const isSuper = p.driftCharge >= 0.55;
+    const isMega = p.driftCharge >= 0.95;
+
+    // Cartoonish billowing tire smoke
+    if (Math.random() < 0.88) {
       for (const wheelSide of [-11, 11]) {
         addParticle(world, {
           x: roadCx + p.laneX + wheelSide,
           y: p.worldY - 24,
-          vx: (Math.random() - 0.5) * 45 - steer * 35,
-          vy: -45 - Math.random() * 55,
-          size: 7.5 + Math.random() * 6,
-          color: driftReady ? 'rgba(167, 243, 208, 0.52)' : 'rgba(226, 232, 240, 0.5)',
+          vx: (Math.random() - 0.5) * 45 - steer * 40,
+          vy: -45 - Math.random() * 60,
+          size: 8 + Math.random() * 6,
+          color: isMega || isSuper ? driftPalette.smokeCharged : driftPalette.smoke,
           life: 0.38,
           maxLife: 0.38,
           kind: 'smoke',
         });
       }
     }
-    if (p.driftCharge >= 0.2 && Math.random() < 0.72) {
+
+    // Playful cartoon sparks & stars as drift charges up
+    if (driftReady && Math.random() < 0.78) {
+      const spColors = isMega || isSuper ? driftPalette.sparksCharged : driftPalette.sparks;
+      const chosenColor = spColors[Math.floor(Math.random() * spColors.length)];
       addParticle(world, {
         x: roadCx + p.laneX + (Math.random() < 0.5 ? -13 : 13),
         y: p.worldY - 26,
-        vx: (Math.random() - 0.5) * 140 - steer * 70,
-        vy: -90 - Math.random() * 90,
-        size: driftReady ? 3.4 + Math.random() * 2.4 : 2.5 + Math.random() * 1.8,
-        color: driftReady ? (Math.random() < 0.5 ? '#2DD4BF' : '#FDE047') : '#FB923C',
-        life: 0.24,
-        maxLife: 0.24,
+        vx: (Math.random() - 0.5) * 150 - steer * 75,
+        vy: -90 - Math.random() * 95,
+        size: isMega ? 4.5 + Math.random() * 2.5 : isSuper ? 3.8 + Math.random() * 2 : 2.8 + Math.random() * 1.5,
+        color: chosenColor,
+        life: 0.26,
+        maxLife: 0.26,
         kind: 'spark',
       });
     }
   } else {
-    if (wasDrifting && p.driftCharge >= 0.45) {
-      // Drift release bonus + turbo audio/visual snap
-      const cash = awardHaul(world, 20, true);
-      p.speed = Math.min(spec.topSpeed * 1.24, p.speed + 145);
-      p.pickupEffects.push({ kind: 'boost', timer: 0, duration: 0.5 });
-      addPopup(world, p.laneX, p.worldY + 35, `DRIFT +$${cash}`, '#5EEAD4');
-      spawnBurst(world, p.laneX, p.worldY - 20, '#2DD4BF', 12, 'spark', 1.0);
-      spawnBurst(world, p.laneX, p.worldY - 20, '#FDE047', 8, 'spark', 0.85);
+    // DRIFT RELEASE TURBO SNAP (Workable, high-adrenaline gameplay reward!)
+    if (wasDrifting && p.driftCharge >= 0.25) {
+      const isMega = p.driftCharge >= 0.95;
+      const isSuper = p.driftCharge >= 0.55;
+
+      const carMult = spec.id === 'apex' ? 1.25 : spec.id === 'viper' ? 1.2 : spec.id === 'banshee' ? 1.1 : 1.0;
+      const speedBoost = (isMega ? 340 : isSuper ? 240 : 160) * carMult;
+      const nitroGrant = isMega ? 30 : isSuper ? 20 : 12;
+      const cashBase = isMega ? 60 : isSuper ? 35 : 15;
+
+      p.speed = Math.min(spec.topSpeed * 1.35, p.speed + speedBoost);
+      p.nitro = Math.min(p.maxNitro, p.nitro + nitroGrant);
+      const cash = awardHaul(world, cashBase, true);
+
+      // Increment combo for skilled drift exit
+      world.score.combo = Math.min(15, world.score.combo + (isMega ? 2 : 1));
+      world.score.comboTimer = 4.2;
+
+      const label = isMega ? 'MEGA TURBO!' : isSuper ? 'SUPER DRIFT!' : 'DRIFT BOOST!';
+      const color = isMega ? '#EC4899' : isSuper ? '#2DD4BF' : '#FBBF24';
+
+      p.pickupEffects.push({ kind: 'boost', timer: 0, duration: isMega ? 0.75 : 0.5 });
+      addPopup(world, p.laneX, p.worldY + 35, `${label} +$${cash}`, color);
+
+      // Visual particle burst in car's sparks
+      const spBurst = driftPalette.sparksCharged;
+      spawnBurst(world, p.laneX, p.worldY - 20, spBurst[0], isMega ? 16 : 12, 'spark', 1.1);
+      spawnBurst(world, p.laneX, p.worldY - 20, spBurst[1] || '#FFFFFF', isMega ? 10 : 6, 'flame', 0.85);
+
+      world.shakeIntensity = Math.max(world.shakeIntensity, isMega ? 3.5 : 2.0);
       sound.playDriftTurbo();
-      commitOffense(world, 'STREET DRIFT!', 12, sound, false);
+      commitOffense(world, 'STREET DRIFT!', isMega ? 20 : 12, sound, false);
     }
     p.driftCharge = 0;
     p.driftAngle += (0 - p.driftAngle) * Math.min(1, dt * 11);
@@ -1323,21 +1411,37 @@ export function stepEngine(
     world.prevRightWheelWorld = null;
   }
 
-  // Attractive multi-color plasma Nitro flame trail
+  // Attractive multi-color cartoon Nitro flame & star trail per car
   if (p.boosting) {
+    const nitroPalette = CAR_NITRO_PALETTES[carVfxId] ?? CAR_NITRO_PALETTES.cheetah;
     for (let f = 0; f < 3; f++) {
       const pipeX = f === 0 ? -9 : f === 1 ? 9 : (Math.random() < 0.5 ? -9 : 9);
-      const roll = Math.random();
+      const chosenColor = nitroPalette[Math.floor(Math.random() * nitroPalette.length)];
       addParticle(world, {
         x: playerWorldX + pipeX + (Math.random() - 0.5) * 5,
         y: p.worldY - 34,
         vx: (Math.random() - 0.5) * 45,
         vy: -180 - Math.random() * 140,
-        size: roll < 0.25 ? 4 : 5.5 + Math.random() * 5,
-        color: roll < 0.25 ? '#FFFFFF' : roll < 0.65 ? '#38BDF8' : roll < 0.85 ? '#818CF8' : '#FF5E7E',
+        size: 5.5 + Math.random() * 5,
+        color: chosenColor,
         life: 0.22,
         maxLife: 0.22,
         kind: 'flame',
+      });
+    }
+    // Playful cartoon stars shooting back from the exhaust
+    if (Math.random() < 0.65) {
+      const starColor = nitroPalette[Math.floor(Math.random() * nitroPalette.length)];
+      addParticle(world, {
+        x: playerWorldX + (Math.random() < 0.5 ? -9 : 9) + (Math.random() - 0.5) * 6,
+        y: p.worldY - 36,
+        vx: (Math.random() - 0.5) * 80,
+        vy: -220 - Math.random() * 120,
+        size: 4 + Math.random() * 2.5,
+        color: starColor,
+        life: 0.24,
+        maxLife: 0.24,
+        kind: 'spark',
       });
     }
   }
@@ -2152,9 +2256,9 @@ export function stepEngine(
         addPopup(world, pk.laneX, pk.worldY + 25, `+$${cash}`, '#34D399');
         spawnBurst(world, pk.laneX, pk.worldY, '#34D399', 8, 'cash', 0.7);
       } else if (pk.kind === 'nitro') {
-        p.nitro = Math.min(p.maxNitro, p.nitro + 42);
+        p.nitro = Math.min(p.maxNitro, p.nitro + 22);
         p.pickupEffects.push({ kind: 'boost', timer: 0, duration: 0.85 });
-        addPopup(world, pk.laneX, pk.worldY + 25, 'BOOST +42%', '#38BDF8');
+        addPopup(world, pk.laneX, pk.worldY + 25, 'BOOST +22%', '#38BDF8');
         spawnBurst(world, pk.laneX, pk.worldY, '#38BDF8', 12, 'spark', 0.9);
         spawnBurst(world, pk.laneX, pk.worldY, '#2DD4BF', 8, 'flame', 0.65);
       } else if (pk.kind === 'armor') {
@@ -2233,8 +2337,8 @@ export function stepEngine(
 
 function getCriminalTitle(world: EngineWorld): string {
   const haul = Math.round(world.score.haul);
-  if (haul >= 45000 && world.score.peakStars >= 5) return 'Leonida Kingpin';
-  if (world.score.peakStars >= 5 && haul >= 20000) return 'Leonida Most Wanted';
+  if (haul >= 45000 && world.score.peakStars >= 5) return 'Super Racing Kingpin';
+  if (world.score.peakStars >= 5 && haul >= 20000) return 'Super Racing Champion';
   if (world.score.copsWrecked >= 5) return 'Interceptor Crusher';
   if (world.score.maxCombo >= 8) return 'Phantom Drifter';
   if (world.score.nearMisses >= 15) return 'Thread-the-Needle Ace';
@@ -2495,7 +2599,16 @@ export function getHudSnapshot(world: EngineWorld, muted: boolean): HudSnapshot 
     maxCombo: world.score.maxCombo,
     airborne: world.player.airZ > 5,
     drifting: world.player.drifting,
-    driftBonusReady: world.player.driftCharge >= 0.45,
+    driftBonusReady: world.player.driftCharge >= 0.25,
+    driftTier: !world.player.drifting
+      ? 0
+      : world.player.driftCharge >= 0.95
+      ? 3
+      : world.player.driftCharge >= 0.55
+      ? 2
+      : world.player.driftCharge >= 0.25
+      ? 1
+      : 0,
     heatCooling: world.rules.coolingDown && world.score.wantedLevel > 0,
     missileWarning: world.missiles.length > 0,
     elapsedSec: world.time,

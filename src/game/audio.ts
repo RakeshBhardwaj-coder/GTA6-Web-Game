@@ -59,7 +59,7 @@ export class SoundEngine {
       if (this.muted) {
         this.customAudioEl.pause();
       } else if (this.musicPlaying) {
-        void this.customAudioEl.play();
+        void this.customAudioEl.play().catch(() => {});
       }
     }
     return this.muted;
@@ -84,7 +84,7 @@ export class SoundEngine {
       if (next) {
         this.customAudioEl.pause();
       } else if (this.musicPlaying) {
-        void this.customAudioEl.play();
+        void this.customAudioEl.play().catch(() => {});
       }
     }
   }
@@ -120,7 +120,7 @@ export class SoundEngine {
     if (this.customAudioEl) {
       this.customAudioEl.volume = this.muted ? 0 : this.musicVolume;
       if (this.musicVolume > 0 && this.customAudioEl.paused && !this.muted) {
-        void this.customAudioEl.play();
+        void this.customAudioEl.play().catch(() => {});
       }
     }
   }
@@ -240,7 +240,7 @@ export class SoundEngine {
           this.customAudioEl.loop = true;
           this.customAudioEl.volume = this.muted ? 0 : this.musicVolume;
         }
-        void this.customAudioEl.play();
+        void this.customAudioEl.play().catch(() => {});
         this.musicPlaying = true;
         return;
       } catch {

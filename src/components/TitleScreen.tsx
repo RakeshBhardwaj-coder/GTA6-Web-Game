@@ -12,7 +12,7 @@ import {
   Lock,
   Car,
 } from 'lucide-react';
-import { CAR_LIST, CAR_SKINS, CARS } from '../game/cars';
+import { CAR_LIST, CARS, getCarSkinSpec, resolveCarAppearance } from '../game/cars';
 import { GarageState } from '../game/garage';
 import { CarId, ChallengeInfo } from '../game/types';
 
@@ -87,9 +87,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   };
 
   const activeCar = CARS[garage.selectedCar] ?? CARS.cheetah;
-  const activeSkin = CAR_SKINS[garage.selectedSkin] ?? CAR_SKINS.factory;
-  const activeColor =
-    activeSkin.id === 'factory' ? activeCar.bodyColor : activeSkin.bodyColor;
+  const activeSkin = getCarSkinSpec(activeCar.id, garage.selectedSkin);
+  const activeColor = resolveCarAppearance(activeCar.id, garage.selectedSkin).bodyColor;
 
   return (
     <div
@@ -207,6 +206,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           {CAR_LIST.map((car) => {
             const owned = garage.ownedCars.includes(car.id);
             const active = garage.selectedCar === car.id;
+            const swatchColor = owned
+              ? resolveCarAppearance(car.id, garage.selectedSkinByCar[car.id] ?? 'factory').bodyColor
+              : car.bodyColor;
             return (
               <button
                 key={car.id}
@@ -229,7 +231,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     ? 'opacity-80 hover:opacity-100'
                     : 'opacity-65 hover:opacity-100'
                 }`}
-                style={{ backgroundColor: car.bodyColor }}
+                style={{ backgroundColor: swatchColor }}
               >
                 {!owned && (
                   <Lock className="w-3 h-3 text-[#0B0D14] drop-shadow-[0_1px_1px_rgba(255,255,255,0.65)]" />

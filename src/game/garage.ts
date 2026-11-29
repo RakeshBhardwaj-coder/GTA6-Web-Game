@@ -1,18 +1,23 @@
-import { CARS, CAR_SKINS, isValidCarId, isValidSkinId } from './cars';
+import { CAR_LIST, CARS, getCarSkinSpec, isValidCarId, isValidSkinId } from './cars';
 import { getGameItem, setGameItem } from './crazygames';
 import { CarId, SkinId } from './types';
 
 const WALLET_STORAGE_KEY = 'scr_wallet_money_v1';
 const OWNED_CARS_STORAGE_KEY = 'scr_owned_cars_v1';
-const OWNED_SKINS_STORAGE_KEY = 'scr_owned_skins_v1';
+const OWNED_SKINS_BY_CAR_KEY = 'scr_owned_skins_by_car_v2';
 const SELECTED_CAR_STORAGE_KEY = 'leonida_selected_car_v1';
-const SELECTED_SKIN_STORAGE_KEY = 'scr_selected_skin_v1';
+const SELECTED_SKIN_BY_CAR_KEY = 'scr_selected_skin_by_car_v2';
+const LEGACY_OWNED_SKINS_KEY = 'scr_owned_skins_v1';
+const LEGACY_SELECTED_SKIN_KEY = 'scr_selected_skin_v1';
 
 export interface GarageState {
   walletMoney: number;
   ownedCars: CarId[];
-  ownedSkins: SkinId[];
+  ownedSkinsByCar: Record<CarId, SkinId[]>;
   selectedCar: CarId;
+  selectedSkinByCar: Record<CarId, SkinId>;
+  // Active car convenience mirrors
+  ownedSkins: SkinId[];
   selectedSkin: SkinId;
 }
 
@@ -24,6 +29,51 @@ function parseJsonArray(raw: string | null): string[] {
   } catch {
     return [];
   }
+}
+
+function parseJsonRecord(raw: string | null): Record<string, unknown> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function defaultOwnedSkinsByCar(): Record<CarId, SkinId[]> {
+  return {
+    cheetah: ['factory'],
+    banshee: ['factory'],
+    comet: ['factory'],
+    viper: ['factory'],
+    apex: ['factory'],
+  };
+}
+
+function defaultSelectedSkinByCar(): Record<CarId, SkinId> {
+  return {
+    cheetah: 'factory',
+    banshee: 'factory',
+    comet: 'factory',
+    viper: 'factory',
+    apex: 'factory',
+  };
+}
+
+function withActiveCarSkinMirrors(
+  base: Omit<GarageState, 'ownedSkins' | 'selectedSkin'>
+): GarageState {
+  const ownedSkins = base.ownedSkinsByCar[base.selectedCar] ?? ['factory'];
+  const rawSel = base.selectedSkinByCar[base.selectedCar] ?? 'factory';
+  const selectedSkin = ownedSkins.includes(rawSel) ? rawSel : 'factory';
+  return {
+    ...base,
+    ownedSkins,
+    selectedSkin,
+  };
 }
 
 export function loadGarageState(): GarageState {
@@ -44,38 +94,80 @@ export function loadGarageState(): GarageState {
   }
   const ownedCars = Array.from(ownedCarsSet);
 
-  const ownedSkinsSet = new Set<SkinId>(['factory']);
-  for (const id of parseJsonArray(getGameItem(OWNED_SKINS_STORAGE_KEY))) {
-    if (isValidSkinId(id)) {
-      ownedSkinsSet.add(id);
+  const ownedSkinsByCar = defaultOwnedSkinsByCar();
+  const rawOwnedByCar = getGameItem(OWNED_SKINS_BY_CAR_KEY);
+  if (rawOwnedByCar) {
+    const parsed = parseJsonRecord(rawOwnedByCar);
+    for (const car of CAR_LIST) {
+      const arr = Array.isArray(parsed[car.id]) ? (parsed[car.id] as unknown[]) : [];
+      const set = new Set<SkinId>(['factory']);
+      for (const item of arr) {
+        if (typeof item === 'string' && isValidSkinId(item)) {
+          set.add(item);
+        }
+      }
+      ownedSkinsByCar[car.id] = Array.from(set);
+    }
+  } else {
+    // Migrate legacy starter-car skins to cheetah only so other cars require buying their own skins
+    const legacySkins = parseJsonArray(getGameItem(LEGACY_OWNED_SKINS_KEY));
+    if (legacySkins.length > 0) {
+      const set = new Set<SkinId>(['factory']);
+      for (const s of legacySkins) {
+        if (isValidSkinId(s)) set.add(s);
+      }
+      ownedSkinsByCar.cheetah = Array.from(set);
     }
   }
-  const ownedSkins = Array.from(ownedSkinsSet);
+
+  const selectedSkinByCar = defaultSelectedSkinByCar();
+  const rawSelectedByCar = getGameItem(SELECTED_SKIN_BY_CAR_KEY);
+  if (rawSelectedByCar) {
+    const parsed = parseJsonRecord(rawSelectedByCar);
+    for (const car of CAR_LIST) {
+      const candidate = parsed[car.id];
+      if (
+        typeof candidate === 'string' &&
+        isValidSkinId(candidate) &&
+        ownedSkinsByCar[car.id].includes(candidate)
+      ) {
+        selectedSkinByCar[car.id] = candidate;
+      }
+    }
+  } else {
+    const legacySelected = getGameItem(LEGACY_SELECTED_SKIN_KEY);
+    if (
+      legacySelected &&
+      isValidSkinId(legacySelected) &&
+      ownedSkinsByCar.cheetah.includes(legacySelected)
+    ) {
+      selectedSkinByCar.cheetah = legacySelected;
+    }
+  }
 
   const rawCar = getGameItem(SELECTED_CAR_STORAGE_KEY) ?? 'cheetah';
   const selectedCar: CarId =
     isValidCarId(rawCar) && ownedCarsSet.has(rawCar) ? rawCar : 'cheetah';
 
-  const rawSkin = getGameItem(SELECTED_SKIN_STORAGE_KEY) ?? 'factory';
-  const selectedSkin: SkinId =
-    isValidSkinId(rawSkin) && ownedSkinsSet.has(rawSkin) ? rawSkin : 'factory';
-
-  return {
+  return withActiveCarSkinMirrors({
     walletMoney,
     ownedCars,
-    ownedSkins,
+    ownedSkinsByCar,
     selectedCar,
-    selectedSkin,
-  };
+    selectedSkinByCar,
+  });
 }
 
-function persistGarageState(state: GarageState): GarageState {
-  setGameItem(WALLET_STORAGE_KEY, String(Math.max(0, Math.round(state.walletMoney))));
-  setGameItem(OWNED_CARS_STORAGE_KEY, JSON.stringify(state.ownedCars));
-  setGameItem(OWNED_SKINS_STORAGE_KEY, JSON.stringify(state.ownedSkins));
-  setGameItem(SELECTED_CAR_STORAGE_KEY, state.selectedCar);
-  setGameItem(SELECTED_SKIN_STORAGE_KEY, state.selectedSkin);
-  return state;
+function persistGarageState(
+  state: Omit<GarageState, 'ownedSkins' | 'selectedSkin'>
+): GarageState {
+  const full = withActiveCarSkinMirrors(state);
+  setGameItem(WALLET_STORAGE_KEY, String(Math.max(0, Math.round(full.walletMoney))));
+  setGameItem(OWNED_CARS_STORAGE_KEY, JSON.stringify(full.ownedCars));
+  setGameItem(OWNED_SKINS_BY_CAR_KEY, JSON.stringify(full.ownedSkinsByCar));
+  setGameItem(SELECTED_CAR_STORAGE_KEY, full.selectedCar);
+  setGameItem(SELECTED_SKIN_BY_CAR_KEY, JSON.stringify(full.selectedSkinByCar));
+  return full;
 }
 
 export function addWalletMoney(amount: number): GarageState {
@@ -97,12 +189,18 @@ export function selectOwnedCar(carId: CarId): GarageState {
   });
 }
 
-export function selectOwnedSkin(skinId: SkinId): GarageState {
+export function selectOwnedSkin(skinId: SkinId, targetCarId?: CarId): GarageState {
   const current = loadGarageState();
-  if (!current.ownedSkins.includes(skinId)) return current;
+  const carId = targetCarId ?? current.selectedCar;
+  const carOwnedSkins = current.ownedSkinsByCar[carId] ?? ['factory'];
+  if (!carOwnedSkins.includes(skinId)) return current;
   return persistGarageState({
     ...current,
-    selectedSkin: skinId,
+    selectedCar: current.ownedCars.includes(carId) ? carId : current.selectedCar,
+    selectedSkinByCar: {
+      ...current.selectedSkinByCar,
+      [carId]: skinId,
+    },
   });
 }
 
@@ -132,15 +230,32 @@ export function buyCar(carId: CarId): { ok: boolean; state: GarageState; error?:
   return { ok: true, state: next };
 }
 
-export function buySkin(skinId: SkinId): { ok: boolean; state: GarageState; error?: string } {
+export function buySkin(
+  skinId: SkinId,
+  targetCarId?: CarId
+): { ok: boolean; state: GarageState; error?: string } {
   const current = loadGarageState();
-  if (current.ownedSkins.includes(skinId)) {
-    const next = persistGarageState({ ...current, selectedSkin: skinId });
+  const carId = targetCarId ?? current.selectedCar;
+  if (!current.ownedCars.includes(carId)) {
+    return { ok: false, state: current, error: `Buy ${CARS[carId].name} first!` };
+  }
+
+  const carOwnedSkins = current.ownedSkinsByCar[carId] ?? ['factory'];
+  if (carOwnedSkins.includes(skinId)) {
+    const next = persistGarageState({
+      ...current,
+      selectedCar: carId,
+      selectedSkinByCar: {
+        ...current.selectedSkinByCar,
+        [carId]: skinId,
+      },
+    });
     return { ok: true, state: next };
   }
-  const skin = CAR_SKINS[skinId];
+
+  const skin = getCarSkinSpec(carId, skinId);
   if (!skin) {
-    return { ok: false, state: current, error: 'Skin not found.' };
+    return { ok: false, state: current, error: 'Color not found.' };
   }
   if (current.walletMoney < skin.price) {
     return {
@@ -152,20 +267,37 @@ export function buySkin(skinId: SkinId): { ok: boolean; state: GarageState; erro
   const next = persistGarageState({
     ...current,
     walletMoney: current.walletMoney - skin.price,
-    ownedSkins: [...current.ownedSkins, skinId],
-    selectedSkin: skinId,
+    selectedCar: carId,
+    ownedSkinsByCar: {
+      ...current.ownedSkinsByCar,
+      [carId]: [...carOwnedSkins, skinId],
+    },
+    selectedSkinByCar: {
+      ...current.selectedSkinByCar,
+      [carId]: skinId,
+    },
   });
   return { ok: true, state: next };
 }
 
-export function unlockSkinByAd(skinId: SkinId): GarageState {
+export function unlockSkinByAd(skinId: SkinId, targetCarId?: CarId): GarageState {
   const current = loadGarageState();
-  const ownedSkins = current.ownedSkins.includes(skinId)
-    ? current.ownedSkins
-    : [...current.ownedSkins, skinId];
+  const carId = targetCarId ?? current.selectedCar;
+  if (!current.ownedCars.includes(carId)) return current;
+  const carOwnedSkins = current.ownedSkinsByCar[carId] ?? ['factory'];
+  const nextOwned = carOwnedSkins.includes(skinId)
+    ? carOwnedSkins
+    : [...carOwnedSkins, skinId];
   return persistGarageState({
     ...current,
-    ownedSkins,
-    selectedSkin: skinId,
+    selectedCar: carId,
+    ownedSkinsByCar: {
+      ...current.ownedSkinsByCar,
+      [carId]: nextOwned,
+    },
+    selectedSkinByCar: {
+      ...current.selectedSkinByCar,
+      [carId]: skinId,
+    },
   });
 }

@@ -240,15 +240,17 @@ export default function App() {
   const wasBlastingRef = useRef(false);
   const selectedCarRef = useRef<CarId>(garage.selectedCar);
   const selectedSkinRef = useRef<SkinId>(garage.selectedSkin);
+  const selectedSkinByCarRef = useRef<Record<CarId, SkinId>>(garage.selectedSkinByCar);
 
   useEffect(() => {
     selectedCarRef.current = garage.selectedCar;
     selectedSkinRef.current = garage.selectedSkin;
+    selectedSkinByCarRef.current = garage.selectedSkinByCar;
     if (gameStateRef.current === 'TITLE_MENU' && worldRef.current) {
       worldRef.current.carId = garage.selectedCar;
       worldRef.current.skinId = garage.selectedSkin;
     }
-  }, [garage.selectedCar, garage.selectedSkin]);
+  }, [garage.selectedCar, garage.selectedSkin, garage.selectedSkinByCar]);
 
   useEffect(() => {
     gameStateRef.current = gameState;
@@ -349,18 +351,18 @@ export default function App() {
     return { ok: res.ok, error: res.error };
   }, []);
 
-  const handleSelectSkin = useCallback((id: SkinId) => {
-    setGarage(selectOwnedSkin(id));
+  const handleSelectSkin = useCallback((id: SkinId, carId?: CarId) => {
+    setGarage(selectOwnedSkin(id, carId));
   }, []);
 
-  const handleBuySkin = useCallback((id: SkinId) => {
-    const res = buySkin(id);
+  const handleBuySkin = useCallback((id: SkinId, carId?: CarId) => {
+    const res = buySkin(id, carId);
     setGarage(res.state);
     return { ok: res.ok, error: res.error };
   }, []);
 
-  const handleUnlockSkinByAd = useCallback((id: SkinId) => {
-    setGarage(unlockSkinByAd(id));
+  const handleUnlockSkinByAd = useCallback((id: SkinId, carId?: CarId) => {
+    setGarage(unlockSkinByAd(id, carId));
     notifyHappytime();
   }, []);
 
@@ -377,11 +379,12 @@ export default function App() {
       const targetScore = challenge?.targetScore ?? null;
       const targetDistance = challenge?.targetDistance ?? null;
       const carToUse = challenge?.challengerCar ?? selectedCarRef.current;
+      const skinToUse = selectedSkinByCarRef.current[carToUse] ?? 'factory';
       const world = createEngineWorld({
         seed,
         mode: 'ENDLESS',
         carId: carToUse,
-        skinId: selectedSkinRef.current,
+        skinId: skinToUse,
         targetScore,
         targetDistance,
       });
@@ -492,7 +495,7 @@ export default function App() {
         seed: entry.seed,
         mode: 'ENDLESS',
         carId: entry.carId,
-        skinId: selectedSkinRef.current,
+        skinId: selectedSkinByCarRef.current[entry.carId] ?? 'factory',
         targetScore: entry.haul,
         targetDistance: entry.distanceMeters,
       });

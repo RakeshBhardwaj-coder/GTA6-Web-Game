@@ -51,7 +51,7 @@
       if (typeof window !== 'undefined') {
         const resumeAudio = () => {
           try {
-            if (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext) {
+            if (window.AudioContext || window.webkitAudioContext) {
               // Audio contexts inside SoundEngine will be resumed when created or ensured
             }
           } catch (e) {

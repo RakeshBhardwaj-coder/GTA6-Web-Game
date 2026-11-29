@@ -1,5 +1,10 @@
 import { getGameItem, setGameItem } from './crazygames';
 
+declare const __INCLUDE_EXTERNAL_MUSIC__: boolean;
+
+const INCLUDE_EXTERNAL_MUSIC =
+  typeof __INCLUDE_EXTERNAL_MUSIC__ !== 'undefined' ? __INCLUDE_EXTERNAL_MUSIC__ : true;
+
 const MUTE_KEY = 'super_car_muted_v1';
 const SOUND_VOL_KEY = 'super_car_sound_vol_v1';
 const MUSIC_VOL_KEY = 'super_car_music_vol_v1';
@@ -25,6 +30,8 @@ export class SoundEngine {
   private loopsRunning: boolean = false;
   private customAudioEl: HTMLAudioElement | null = null;
   private musicPlaying: boolean = false;
+  private synthTimer: number | null = null;
+  private synthStep: number = 0;
 
   constructor() {
     this.reloadMutedPreference();
@@ -226,21 +233,59 @@ export class SoundEngine {
 
   private startMusic(): void {
     if (this.musicPlaying) return;
-    try {
-      if (!this.customAudioEl) {
-        this.customAudioEl = new Audio('/assets/aistudio/No_copyright_Game_Music_ebec4326.mp3');
-        this.customAudioEl.loop = true;
-        this.customAudioEl.volume = this.muted ? 0 : this.musicVolume;
+    if (INCLUDE_EXTERNAL_MUSIC) {
+      try {
+        if (!this.customAudioEl) {
+          this.customAudioEl = new Audio('./assets/aistudio/No_copyright_Game_Music_ebec4326.mp3');
+          this.customAudioEl.loop = true;
+          this.customAudioEl.volume = this.muted ? 0 : this.musicVolume;
+        }
+        void this.customAudioEl.play();
+        this.musicPlaying = true;
+        return;
+      } catch {
+        // fallback to Web Audio synth groove below
       }
-      void this.customAudioEl.play();
-      this.musicPlaying = true;
-    } catch {
-      // fallback
     }
+    this.startSynthMusic();
+  }
+
+  private startSynthMusic(): void {
+    if (this.synthTimer !== null || typeof window === 'undefined') return;
+    this.musicPlaying = true;
+    const bassNotes = [110, 110, 130.81, 146.83, 98, 98, 123.47, 130.81];
+    this.synthTimer = window.setInterval(() => {
+      if (!this.musicPlaying || this.muted || this.musicVolume <= 0.01) return;
+      const ctx = this.ctx;
+      if (!ctx || ctx.state !== 'running') return;
+      try {
+        const now = ctx.currentTime;
+        const note = bassNotes[this.synthStep % bassNotes.length];
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(note, now);
+        const vol = 0.08 * this.musicVolume;
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(vol, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.24);
+        this.synthStep = (this.synthStep + 1) % bassNotes.length;
+      } catch {
+        // ignore
+      }
+    }, 240);
   }
 
   private stopMusic(): void {
     this.musicPlaying = false;
+    if (this.synthTimer !== null) {
+      window.clearInterval(this.synthTimer);
+      this.synthTimer = null;
+    }
     try {
       if (this.customAudioEl) {
         this.customAudioEl.pause();
